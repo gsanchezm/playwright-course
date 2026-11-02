@@ -241,7 +241,7 @@ test.describe("POM — PizzaCustomizerModal: choosing options, confirming and ca
 });
 
 test.describe("POM — ProfilePage: the native date picker and saving changes", () => {
-  test("fill('YYYY-MM-DD') fija el cumpleaños sin tocar el calendario @regression", async ({
+  test("fill('YYYY-MM-DD') sets the birthday without touching the calendar @regression", async ({
     page,
   }) => {
     const loginPage = new LoginPage(page);
@@ -286,7 +286,7 @@ test.describe("POM — ProfilePage: the native date picker and saving changes", 
     // queda en el contrato de M04: verificar por UI que el form guarda
     // el estado que se le pidió.
     await profilePage.setBirthday("1985-03-20");
-    await profilePage.fillNotes("Sin cebolla, por favor");
+    await profilePage.fillNotes("No onions, please");
     await profilePage.save();
 
     await profilePage.expectBirthday("1985-03-20");
