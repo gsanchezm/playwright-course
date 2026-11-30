@@ -88,6 +88,10 @@ export const docsNav: DocSection[] = [
       { slug: "m5-06-configuracion-y-defectos", label: "5.6 Gestión de la configuración y de defectos", group: "Módulo 5 · Gestión de las actividades de prueba" },
       { slug: "m5-reto", label: "🚩 Reto M5", group: "Módulo 5 · Gestión de las actividades de prueba" },
       { slug: "m6-00-overview", label: "6.0 Visión general", group: "Módulo 6 · Herramientas de prueba" },
+      { slug: "m6-01-herramientas-de-soporte", label: "6.1 Herramientas de soporte a la prueba", group: "Módulo 6 · Herramientas de prueba" },
+      { slug: "m6-02-beneficios-y-riesgos-de-automatizar", label: "6.2 Beneficios y riesgos de automatizar", group: "Módulo 6 · Herramientas de prueba" },
+      { slug: "m6-03-el-examen", label: "6.3 El examen: formato y estrategia", group: "Módulo 6 · Herramientas de prueba" },
+      { slug: "m6-reto", label: "🚩 Reto M6", group: "Módulo 6 · Herramientas de prueba" },
     ],
   },
   {
