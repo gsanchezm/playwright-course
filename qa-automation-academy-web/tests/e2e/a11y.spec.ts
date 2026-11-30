@@ -5,10 +5,18 @@ test.describe("Accesibilidad estructural — smoke", () => {
     await page.goto("/");
   });
 
-  test("landmarks: header, main, footer y nav presentes", async ({ page }) => {
+  test("landmarks: header, main, footer y nav presentes", async ({
+    page,
+    isMobile,
+  }) => {
     expect(await page.locator("header").count()).toBeGreaterThanOrEqual(1);
     await expect(page.locator("main")).toHaveCount(1);
     expect(await page.locator("footer").count()).toBeGreaterThanOrEqual(1);
+
+    // En móvil la navegación solo existe en el DOM con el menú abierto.
+    if (isMobile) {
+      await page.getByRole("button", { name: "Abrir menú" }).click();
+    }
     await expect(page.getByRole("navigation").first()).toBeVisible();
   });
 
@@ -19,6 +27,11 @@ test.describe("Accesibilidad estructural — smoke", () => {
   });
 
   test("links externos usan rel noopener", async ({ page }) => {
+    // El Home ya no tiene enlaces externos; los hay en el contenido de las
+    // lecciones, que es donde se renderiza Markdown escrito a mano.
+    await page.goto("/docs/setup/overview");
+    await expect(page.locator("article")).toBeVisible();
+
     const externalLinks = page.locator('a[target="_blank"]');
     const count = await externalLinks.count();
     expect(count).toBeGreaterThan(0);

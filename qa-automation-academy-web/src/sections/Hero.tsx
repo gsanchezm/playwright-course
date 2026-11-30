@@ -44,7 +44,8 @@ export default function Hero() {
             <p className="mt-5 max-w-xl font-sans text-base leading-relaxed text-qa-muted sm:text-[17px]">
               Una academia práctica y gratuita: resuelve ejercicios reales de
               Regex, TypeScript, Git/GitHub, CSS/XPath, Playwright y Fluent
-              Interface, y obtén feedback automático al correr los tests.
+              Interface con feedback automático al correr los tests, y prepara
+              la certificación ISTQB Foundation Level.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-center">

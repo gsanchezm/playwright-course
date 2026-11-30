@@ -32,8 +32,9 @@ export default function CursosPage() {
               Explora los cursos
             </h1>
             <p className="mt-4 font-sans text-base leading-relaxed text-qa-muted sm:text-[17px]">
-              Seis tecnologías, una misma forma de aprender: ejercicios reales
-              con feedback al correr los tests. Elige por dónde empezar.
+              Seis tecnologías con ejercicios reales y feedback al correr los
+              tests, más una guía de estudio no oficial para preparar el CTFL
+              de ISTQB. Elige por dónde empezar.
             </p>
           </header>
 

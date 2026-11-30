@@ -46,6 +46,16 @@ const META: Record<string, CourseMeta> = {
     level: "Principiante",
     progress: 0,
   },
+  istqb: {
+    track: "Certificación",
+    title: "Preparación CTFL v4",
+    description:
+      "Guía de estudio no oficial alineada al syllabus ISTQB CTFL v4.0.1: fundamentos, ciclo de vida, prueba estática, técnicas de diseño, gestión y herramientas, con preguntas de práctica explicadas.",
+    logoBg: "white",
+    duration: "12–15 h",
+    level: "Principiante",
+    progress: 0,
+  },
   regex: {
     track: "Regex",
     title: "Regex para QA",
@@ -149,13 +159,14 @@ export const courses: Course[] = sectionOrder
   .filter((c): c is Course => Boolean(c));
 
 /** Cursos destacados para la sección "Empieza por aquí" del Home (arranque del camino). */
-export const featuredCourses: Course[] = ["setup", "regex", "typescript"]
+export const featuredCourses: Course[] = ["setup", "istqb", "regex"]
   .map((id) => courses.find((c) => c.id === id))
   .filter((c): c is Course => Boolean(c));
 
 /** Tracks para los chips de filtro de la vista Cursos. */
 export const courseTracks: string[] = [
   "Todos",
+  "Certificación",
   "Regex",
   "TypeScript",
   "Git",

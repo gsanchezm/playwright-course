@@ -5,118 +5,114 @@ test.describe("Home — smoke", () => {
     await page.goto("/");
   });
 
-  test("hero: headline y CTAs principales visibles", async ({ page }) => {
+  test("hero: headline, CTAs y ventana de código visibles", async ({ page }) => {
     const h1 = page.getByRole("heading", { level: 1 });
     await expect(h1).toBeVisible();
-    await expect(h1).toContainText("Aprende automatización");
-    await expect(h1).toContainText("Playwright");
+    await expect(h1).toContainText("Aprende QA escribiendo");
+    await expect(h1).toContainText("código de verdad");
 
-    const exploreCta = page.getByRole("link", { name: "Explorar ejercicios" });
+    const exploreCta = page.getByRole("link", { name: "Explorar cursos" });
     await expect(exploreCta).toBeVisible();
-    await expect(exploreCta).toHaveAttribute("href", "#rutas");
+    await expect(exploreCta).toHaveAttribute("href", "/cursos");
 
-    const repoCta = page.getByRole("link", { name: "Ver el repo" });
-    await expect(repoCta).toBeVisible();
-    await expect(repoCta).toHaveAttribute("target", "_blank");
-    const href = await repoCta.getAttribute("href");
-    expect(href).toMatch(/^https:\/\/github\.com\//);
-  });
+    const lessonCta = page.getByRole("link", { name: "Ver una lección" });
+    await expect(lessonCta).toBeVisible();
+    await expect(lessonCta).toHaveAttribute("href", "/leccion");
 
-  test("header: navegación a secciones ancla", async ({ page }) => {
-    const nav = page.getByRole("navigation", { name: "Navegación principal" });
-    await expect(nav).toBeVisible();
-
-    // Rutas
-    await nav.getByRole("link", { name: "Rutas" }).click();
-    await expect(page.locator("#rutas")).toBeInViewport();
-
-    // Metodología
-    await nav.getByRole("link", { name: "Metodología" }).click();
-    await expect(page.locator("#metodologia")).toBeInViewport();
-
-    // Highlights
-    await nav.getByRole("link", { name: "Highlights" }).click();
-    await expect(page.locator("#highlights")).toBeInViewport();
-  });
-
-  test("rutas: tres cards con títulos esperados", async ({ page }) => {
-    const rutas = page.locator("#rutas");
     await expect(
-      rutas.getByRole("heading", { level: 3, name: "TypeScript para QA" })
-    ).toBeVisible();
-    await expect(
-      rutas.getByRole("heading", {
-        level: 3,
-        name: "Git y GitHub para testers",
+      page.getByRole("img", {
+        name: "Ejemplo de un test de Playwright que pasa",
       })
     ).toBeVisible();
+  });
+
+  test("header: la navegación lleva a Cursos", async ({ page, isMobile }) => {
+    // En desktop la navegación está a la vista; en móvil vive tras el botón de menú.
+    let nav = page.getByRole("navigation", { name: "Navegación principal" });
+    if (isMobile) {
+      await page.getByRole("button", { name: "Abrir menú" }).click();
+      nav = page.getByRole("navigation", { name: "Navegación móvil" });
+    }
+
+    await expect(nav.getByRole("link", { name: "Inicio" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Lección demo" })).toBeVisible();
+
+    await nav.getByRole("link", { name: "Cursos", exact: true }).click();
+    await expect(page).toHaveURL(/\/cursos$/);
     await expect(
-      rutas.getByRole("heading", {
-        level: 3,
-        name: "Playwright para automatización web",
-      })
+      page.getByRole("heading", { level: 1, name: "Explora los cursos" })
     ).toBeVisible();
-
-    const articles = rutas.locator("article");
-    await expect(articles).toHaveCount(3);
   });
 
-  test("rutas: las 3 rutas están en estado Live", async ({ page }) => {
-    const rutas = page.locator("#rutas");
-    const liveCount = await rutas.getByText("Live", { exact: false }).count();
-    expect(liveCount).toBeGreaterThanOrEqual(3);
+  test("tecnologías: cuatro tarjetas que enlazan a su curso", async ({
+    page,
+  }) => {
+    const strip = page.getByRole("region", { name: "Tecnologías" });
+    await expect(strip).toBeVisible();
+
+    for (const name of ["Regex", "TypeScript", "Git & GitHub", "Playwright"]) {
+      await expect(
+        strip.getByRole("heading", { level: 3, name, exact: true })
+      ).toBeVisible();
+    }
+
+    const links = strip.getByRole("link");
+    await expect(links).toHaveCount(4);
+    for (const link of await links.all()) {
+      await expect(link).toHaveAttribute("href", /^\/docs\//);
+    }
   });
 
-  test("code showcase: switching de tabs cambia contenido", async ({ page }) => {
-    const region = page.getByRole("region", {
-      name: "Ejemplos de código de aprendizaje",
-    });
-    await expect(region).toBeVisible();
-
-    // Tab Setup: comandos de instalación
-    await region.getByRole("tab", { name: "Setup" }).click();
-    await expect(region).toContainText("brew install node@24");
-    await expect(region).toContainText("playwright install");
-
-    // Tab TypeScript: tipo BugReport real del curso
-    await region.getByRole("tab", { name: "TypeScript" }).click();
-    await expect(region).toContainText("BugReport");
-    await expect(region).toContainText("CRITICAL");
-
-    // Tab Git/GitHub: feature branch flow real
-    await region.getByRole("tab", { name: "Git/GitHub" }).click();
-    await expect(region).toContainText("feature/add-cart-tests");
-    await expect(region).toContainText("gh pr create");
-
-    // Tab Playwright: hello.spec.ts real
-    await region.getByRole("tab", { name: "Playwright" }).click();
-    await expect(region).toContainText("@playwright/test");
-    await expect(region).toContainText("getByRole");
-  });
-
-  test("metodología: heading y mini-steps visibles", async ({ page }) => {
-    const section = page.locator("#metodologia");
+  test("cómo funciona: heading y tres pasos", async ({ page }) => {
+    const section = page.locator("#como-funciona");
     await expect(
       section.getByRole("heading", {
         level: 2,
-        name: "Práctica primero, teoría justa.",
+        name: "Aprender haciendo, en tres pasos.",
       })
     ).toBeVisible();
 
-    const items = section.locator("ol > li");
-    expect(await items.count()).toBeGreaterThanOrEqual(5);
+    await expect(section.getByRole("heading", { level: 3 })).toHaveText([
+      "Elige una ruta",
+      "Resuelve ejercicios reales",
+      "Domina con práctica",
+    ]);
   });
 
-  test("highlights: heading y 4 cards", async ({ page }) => {
-    const section = page.locator("#highlights");
+  test("empieza por aquí: tres cursos destacados y enlace al catálogo", async ({
+    page,
+  }) => {
+    const section = page.locator("#empieza");
     await expect(
       section.getByRole("heading", {
         level: 2,
-        name: "Una academia pensada para ejecutarse en tu terminal.",
+        name: "Cursos para dar tu primer paso.",
       })
     ).toBeVisible();
 
-    await expect(section.locator("article")).toHaveCount(4);
+    // Cada tarjeta de curso es un enlace a su primera lección.
+    const cards = section.locator('a[href^="/docs/"]');
+    await expect(cards).toHaveCount(3);
+    await expect(
+      cards.first().getByRole("heading", { level: 3 })
+    ).toHaveText("Setup del entorno");
+
+    await expect(
+      section.getByRole("link", { name: "Ver todos los cursos" })
+    ).toHaveAttribute("href", "/cursos");
+  });
+
+  test("cta final: heading y enlace al Setup", async ({ page }) => {
+    await expect(
+      page.getByRole("heading", {
+        level: 2,
+        name: "¿List@ para escribir tu primer test?",
+      })
+    ).toBeVisible();
+
+    await expect(
+      page.getByRole("link", { name: "Empezar gratis" })
+    ).toHaveAttribute("href", "/docs/setup");
   });
 
   test("consola limpia: sin pageerror ni console.error críticos", async ({
@@ -134,11 +130,8 @@ test.describe("Home — smoke", () => {
     });
 
     await page.goto("/", { waitUntil: "networkidle" });
-    // Interactúa para forzar render de estados
-    await page
-      .getByRole("region", { name: "Ejemplos de código de aprendizaje" })
-      .getByRole("tab", { name: "Playwright" })
-      .click();
+    // Recorre la página para forzar el render de todas las secciones.
+    await page.locator("#empieza").scrollIntoViewIfNeeded();
 
     expect(errors).toEqual([]);
   });
