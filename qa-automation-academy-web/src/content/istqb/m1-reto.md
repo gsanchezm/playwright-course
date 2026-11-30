@@ -4,7 +4,7 @@ Objetivo: comprobar que dominas el capítulo 1 del syllabus con 12 preguntas de 
 
 > 💡 **Cómo usar este reto:** contesta las 12 preguntas sin consultar las lecciones y anota tus respuestas. Después compáralas con la sección **Respuestas explicadas**, al final de la página. Cada pregunta tiene una sola opción correcta.
 
-> ⚠️ **Importante:** son preguntas originales de práctica, escritas para este curso. No son preguntas reales del examen.
+> ⚠️ **Importante:** son preguntas originales de práctica, escritas para esta guía. No son preguntas reales del examen.
 
 En el examen real, este capítulo aporta 8 de las 40 preguntas, y se aprueba con el 65 %. Aquí la meta equivalente es **8 aciertos de 12**.
 

@@ -14,6 +14,8 @@ A lo largo de los años se han propuesto principios generales que aplican a cual
 | 6 | La prueba depende del contexto | *Testing is context dependent* |
 | 7 | La falacia de la ausencia de defectos | *Absence-of-defects fallacy* |
 
+> 💡 **Sobre los términos:** el glosario oficial no define los nombres de los principios, solo el término "prueba exhaustiva" (*exhaustive testing*). Los nombres en español de esta tabla son la traducción de esta guía; si presentas el examen en español, la redacción puede variar un poco, pero la idea de cada principio es la misma.
+
 ## Principio 1 — La prueba muestra la presencia de defectos, no su ausencia
 
 La prueba puede demostrar que **hay** defectos en el objeto de prueba (*test object*), pero no puede demostrar que **no** los hay. Probar reduce la probabilidad de que queden defectos sin descubrir; aun así, no encontrar ninguno no prueba que el objeto de prueba sea correcto.

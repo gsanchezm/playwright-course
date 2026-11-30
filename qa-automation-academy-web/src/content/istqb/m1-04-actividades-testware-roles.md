@@ -104,7 +104,7 @@ Estos factores influyen en decisiones como la estrategia de prueba (*test strate
 
 ## Testware: lo que produce cada actividad
 
-El **producto de prueba** (*testware*) es el conjunto de productos de trabajo que salen de las actividades de prueba. El glosario oficial lo traduce así, aunque en la práctica casi todo el mundo dice "testware", y así lo llamaremos en el curso.
+El **producto de prueba** (*testware*) es el conjunto de productos de trabajo que salen de las actividades de prueba. El glosario oficial lo traduce así, aunque en la práctica casi todo el mundo dice "testware", y así lo llamaremos en esta guía.
 
 Cada organización los produce, nombra y organiza a su manera. Esta lista no es exhaustiva, pero es la que conviene conocer:
 

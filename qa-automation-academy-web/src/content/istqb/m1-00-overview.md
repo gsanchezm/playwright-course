@@ -1,14 +1,14 @@
 # Módulo 1: Fundamentos del testing
 
-> **Empieza aquí.** Este curso te prepara para el examen **ISTQB® Certified Tester Foundation Level (CTFL) v4.0**, capítulo por capítulo, con el mismo enfoque del resto de la academia: ejemplos del día a día de un equipo de QA y un reto al final de cada módulo.
+> ⚠️ **Material independiente y no oficial.** Esta guía de estudio no está acreditada ni avalada por ISTQB®. Está escrita desde cero y se basa en el *Certified Tester Foundation Level Syllabus*, versión 4.0.1 (2024): sus autores y el International Software Testing Qualifications Board (ISTQB®) son la fuente y los titulares de los derechos de autor de ese documento. ISTQB® es una marca registrada del International Software Testing Qualifications Board.
+>
+> Los documentos oficiales, gratuitos, son el [syllabus CTFL v4.0](https://istqb.org/certifications/certified-tester-foundation-level-ctfl-v4-0) y el [glosario de ISTQB](https://glossary.istqb.org). Tenlos a la mano: el examen se basa en ellos, no en esta guía.
 
-> ⚠️ **Material no oficial.** Esta es una guía de estudio independiente, escrita desde cero y alineada al programa de estudio (*syllabus*) CTFL v4.0. No está afiliada ni avalada por ISTQB®. El documento oficial y gratuito es el [syllabus CTFL v4.0](https://istqb.org/certifications/certified-tester-foundation-level-ctfl-v4-0): tenlo a la mano, porque el examen se basa en él.
-
-> **Fuente y derechos.** Esta guía se basa en el *Certified Tester Foundation Level Syllabus*, versión 4.0.1 (2024). Sus autores y el International Software Testing Qualifications Board (ISTQB®) son la fuente y los titulares de los derechos de autor de ese documento. ISTQB® es una marca registrada del International Software Testing Qualifications Board.
+> **Empieza aquí.** Esta guía te ayuda a preparar el examen **ISTQB® Certified Tester Foundation Level (CTFL) v4.0**, capítulo por capítulo, con el mismo enfoque del resto de la academia: ejemplos del día a día de un equipo de QA y un reto al final de cada módulo.
 
 ---
 
-## 🗺️ Cómo está organizado el curso
+## 🗺️ Cómo está organizada la guía
 
 Un módulo por cada capítulo del syllabus, en el mismo orden:
 
@@ -47,7 +47,7 @@ Cada pregunta evalúa un **nivel de conocimiento** (nivel K):
 
 ## 🔤 Sobre los términos
 
-El examen en español usa el **glosario oficial de ISTQB**. En este curso usamos ese término y ponemos el original en inglés entre paréntesis la primera vez que aparece en cada lección: defecto (*defect*), fallo (*failure*), base de prueba (*test basis*). Las palabras de uso común que también están en el glosario, como "requisito" o "riesgo", solo llevan el inglés en el módulo que las estudia.
+El examen en español usa el **glosario oficial de ISTQB**. En esta guía usamos ese término y ponemos el original en inglés entre paréntesis la primera vez que aparece en cada lección: defecto (*defect*), fallo (*failure*), base de prueba (*test basis*). Las palabras de uso común que también están en el glosario, como "requisito" o "riesgo", solo llevan el inglés en el módulo que las estudia.
 
 Algunos términos oficiales suenan distinto a como hablamos en un equipo de QA en Latinoamérica. Los vas a ver así:
 

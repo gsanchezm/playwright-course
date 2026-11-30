@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { docsNav } from "../../src/data/docsNav";
 
 const SECTION = "istqb";
-const COURSE_TITLE = "ISTQB Foundation Level v4";
+const COURSE_TITLE = "Preparación CTFL v4";
 
 const contentDir = fileURLToPath(
   new URL(`../../src/content/${SECTION}/`, import.meta.url)

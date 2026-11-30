@@ -33,8 +33,8 @@ export default function CursosPage() {
             </h1>
             <p className="mt-4 font-sans text-base leading-relaxed text-qa-muted sm:text-[17px]">
               Seis tecnologías con ejercicios reales y feedback al correr los
-              tests, más la preparación para la certificación ISTQB Foundation
-              Level. Elige por dónde empezar.
+              tests, más una guía de estudio no oficial para preparar el CTFL
+              de ISTQB. Elige por dónde empezar.
             </p>
           </header>
 

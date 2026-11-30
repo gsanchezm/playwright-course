@@ -48,9 +48,9 @@ const META: Record<string, CourseMeta> = {
   },
   istqb: {
     track: "Certificación",
-    title: "ISTQB Foundation Level v4",
+    title: "Preparación CTFL v4",
     description:
-      "Prepara el examen CTFL v4.0 capítulo por capítulo: fundamentos, ciclo de vida, prueba estática, técnicas de diseño, gestión y herramientas, con preguntas tipo examen explicadas.",
+      "Guía de estudio no oficial alineada al syllabus ISTQB CTFL v4.0.1: fundamentos, ciclo de vida, prueba estática, técnicas de diseño, gestión y herramientas, con preguntas de práctica explicadas.",
     logoBg: "white",
     duration: "12–15 h",
     level: "Principiante",

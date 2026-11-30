@@ -47,7 +47,7 @@ export const docsNav: DocSection[] = [
   },
   {
     id: "istqb",
-    title: "ISTQB Foundation Level v4",
+    title: "Preparación CTFL v4",
     accent: "muted",
     available: true,
     // Solo se registran slugs cuyo .md ya existe en src/content/istqb/.
