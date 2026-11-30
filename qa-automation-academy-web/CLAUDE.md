@@ -67,7 +67,7 @@ Tokens `koatl-*` (marca, aprobados):
 
 Neutros provisionales (se revisan al portar el diseño real del hub): `koatl-panel` #111318, `koatl-line` #2A2F3A, `koatl-text` #E8E6DF, `koatl-muted` #8A8F9C.
 
-- Estados de cartucho: disponible = borde jade/turquesa, completado = borde oro, bloqueado = gris desaturado.
+- Estados de cartucho: son **cuatro**, no tres: bloqueado, disponible, en progreso y completado. El render del cartucho los distingue (shell gris = bloqueado, shell jade = disponible y en progreso, shell oro = completado) junto con el chip de estado.
 - **Los colores de las escenas no son tokens de Tailwind.** La ambientación de cada juego vive en constantes de `engine/config.ts` o del cartucho (p. ej. fondo azul-gris de Fundamentos `0x3d4a5c`). Jade/oro se reserva para hub y HUD.
 - Tipografías: las de marca Koatl solo en el hub y HUD (Press Start 2P / Silkscreen para HUD); el resto del sitio no cambia.
 - Cada sala puede enlazar a la lección `.md` existente en `/docs` como "profundizar". Para Fundamentos la fuente es "Preparación CTFL v4" (guía de estudio no oficial: no usar logo ISTQB ni presentarla como curso oficial); para Fortaleza, el curso git-github ya publicado.
@@ -83,13 +83,27 @@ Neutros provisionales (se revisan al portar el diseño real del hub): `koatl-pan
 ## Convenciones
 
 - Código, identificadores, commits y nombres de archivo en inglés; comentarios en español (convención del repo).
-- TypeScript estricto, sin `any`. pnpm (no npm). Preferir patrones funcionales y despacho con `ReadonlyMap` + guard clauses sobre `switch/case`.
+- TypeScript estricto, sin `any`. pnpm (no npm).
 - Sin números mágicos en escenas; constantes en `engine/config.ts`.
-- Conventional Commits (`feat:`, `fix:`, `chore:`, `content:`). Trabajar en la rama `feat/koatl` y abrir PR (los PR previews de Render sirven para revisar en vivo).
+- Conventional Commits (`feat:`, `fix:`, `chore:`, `content:`).
 - No instalar dependencias sin justificarlo primero. La única prevista ahora: `phaser`.
+
+## Buenas prácticas de código
+
+Aplican a todo el código de Koatl:
+
+- **Guard clauses / early return**; nada de `if` anidados.
+- **Despacho con `ReadonlyMap` o `Record`** en vez de `switch` o cadenas de `if`.
+- **Una responsabilidad por módulo y por función**; las derivaciones son funciones puras.
+- **Composición sobre herencia**; las dependencias llegan por parámetro (`ctx`), no como globales.
+- **Sin estado mutable a nivel de módulo**: fábricas y closures.
+- **Inmutabilidad por defecto** (`readonly`, `as const`).
+- **Abierto/cerrado**: agregar un cartucho o un estado es agregar un dato, no editar condicionales.
+- Si se rompe una regla, se justifica en un comentario y en el reporte de la fase.
 
 ## Flujo de trabajo
 
+- **Una rama por fase** (`feat/koatl-<fase>`, creada desde `main`) **y un PR por fase**. Los PR previews de Render sirven para revisar en vivo.
 - Antes de implementar una feature, proponer un plan corto y esperar aprobación.
 - Una feature por sesión. Orden: rutas + shell → hub → loop de movimiento → bugs con afirmación → puerta con mini-editor → HUD → jefe → i18n/progreso → tests → arte.
 - Cada feature termina con `pnpm build` sin errores y `pnpm test:e2e` en verde (correr desde `qa-automation-academy-web/`).
@@ -110,3 +124,6 @@ Neutros provisionales (se revisan al portar el diseño real del hub): `koatl-pan
 - 2026-11-30 — El chequeo de red del chunk de Phaser queda como spec versionado.
 - 2026-11-30 — Colores de escena en constantes del engine/cartucho, no en Tailwind.
 - 2026-11-30 — El chunk del motor lleva nombre estable (`assets/phaser-<hash>.js`) vía `manualChunks` en `vite.config.ts`; el guardián de bundle lo reconoce por ese nombre, no por el hash.
+- 2026-11-30 — `destroyGame()` quita el canvas del DOM en el acto y luego llama `game.destroy(true)` (en Phaser 4 el destroy corre en el siguiente frame).
+- 2026-11-30 — Alias a `phaser.esm.min.js` para reducir el chunk del motor: pospuesto a la fase de optimización.
+- 2026-11-30 — El texto pedagógico y la UI (afirmaciones, guía, HUD, mini-editor) son DOM sobre el canvas; el canvas solo dibuja el mundo del juego.
