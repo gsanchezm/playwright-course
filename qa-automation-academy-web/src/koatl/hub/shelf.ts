@@ -1,0 +1,99 @@
+// Derivaciones del estante: funciones puras, sin React ni almacenamiento.
+// Entran datos (registro + progreso) y salen datos listos para pintar.
+import type { CartridgeId, CartridgeMeta } from "@/koatl/cartridges";
+import type { MessageKey } from "@/koatl/i18n";
+import {
+  selectCartridgeProgress,
+  type CartridgeProgress,
+  type KoatlProgress,
+} from "@/koatl/save/progress";
+
+/** Los cuatro estados visibles de un cartucho en el estante. */
+export type ShelfState = "locked" | "available" | "progress" | "done";
+
+export type ShelfEntry = {
+  readonly meta: CartridgeMeta;
+  readonly state: ShelfState;
+};
+
+function hasStarted(progress: CartridgeProgress): boolean {
+  return progress.completedRooms.length > 0 || progress.scales > 0;
+}
+
+/**
+ * Estado visible de un cartucho. Precedencia:
+ * bloqueado → completado → en progreso → disponible.
+ * Un cartucho bloqueado en el registro sigue bloqueado aunque tenga progreso.
+ */
+export function resolveShelfState(
+  meta: CartridgeMeta,
+  progress: CartridgeProgress,
+): ShelfState {
+  if (meta.availability === "locked") return "locked";
+  if (progress.completed) return "done";
+  if (hasStarted(progress)) return "progress";
+  return "available";
+}
+
+export function buildShelf(
+  registry: readonly CartridgeMeta[],
+  progress: KoatlProgress,
+): readonly ShelfEntry[] {
+  return registry.map((meta) => ({
+    meta,
+    state: resolveShelfState(meta, selectCartridgeProgress(progress, meta.id)),
+  }));
+}
+
+export type ShelfSummary = {
+  readonly total: number;
+  readonly done: number;
+  readonly inProgress: number;
+};
+
+function countState(shelf: readonly ShelfEntry[], state: ShelfState): number {
+  return shelf.filter((entry) => entry.state === state).length;
+}
+
+export function summarizeShelf(shelf: readonly ShelfEntry[]): ShelfSummary {
+  return {
+    total: shelf.length,
+    done: countState(shelf, "done"),
+    inProgress: countState(shelf, "progress"),
+  };
+}
+
+/** Lo que mide el anillo: cartuchos completados sobre el total, de 0 a 1. */
+export function completionRatio(summary: ShelfSummary): number {
+  if (summary.total === 0) return 0;
+  return summary.done / summary.total;
+}
+
+export type ContinueTarget = {
+  readonly cartridgeId: CartridgeId;
+  readonly labelKey: MessageKey;
+};
+
+// A dónde lleva el botón principal y qué dice. Gana la primera regla con
+// candidato: si hay algo empezado se continúa; si no, se empieza lo disponible.
+const CONTINUE_RULES: readonly {
+  readonly state: ShelfState;
+  readonly labelKey: MessageKey;
+}[] = [
+  { state: "progress", labelKey: "hub.intro.continue" },
+  { state: "available", labelKey: "hub.intro.start" },
+];
+
+/** Sin nada que continuar ni empezar devuelve undefined (no hay botón). */
+export function pickContinueTarget(
+  shelf: readonly ShelfEntry[],
+): ContinueTarget | undefined {
+  return CONTINUE_RULES.flatMap((rule) =>
+    shelf
+      .filter((entry) => entry.state === rule.state)
+      .map((entry) => ({
+        cartridgeId: entry.meta.id,
+        labelKey: rule.labelKey,
+      })),
+  )[0];
+}

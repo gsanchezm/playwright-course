@@ -13,6 +13,11 @@ export default defineConfig({
     outDir: "dist",
     sourcemap: false,
     target: "es2022",
+    // Las imágenes de Koatl salen siempre como archivos, nunca incrustadas en
+    // base64: llevan variantes 1x y 2x, e incrustadas el JS cargaría las dos.
+    // Para el resto del sitio se mantiene el límite por defecto de Vite.
+    assetsInlineLimit: (filePath) =>
+      /[\\/]src[\\/]koatl[\\/]/.test(filePath) ? false : undefined,
     rollupOptions: {
       output: {
         // Nombre estable para el chunk del motor de Koatl: assets/phaser-<hash>.js.
