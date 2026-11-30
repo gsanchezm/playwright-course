@@ -47,6 +47,27 @@ const config: Config = {
           intermediate: "oklch(0.74 0.13 70)",
           advanced: "oklch(0.62 0.16 25)",
         },
+        // Koatl (capa gamificada): constantes, solo se usan bajo /koatl.
+        // Los colores de las escenas NO van aquí: viven en src/koatl/engine/config.ts.
+        koatl: {
+          // Marca (aprobados; salen del logo).
+          black: "#000000",
+          "jade-dark": "#106060",
+          jade: "#207070",
+          turquoise: "#3FA9A0",
+          "gold-shadow": "#B08050",
+          gold: "#D0B070",
+          "gold-light": "#F0D090",
+          // Semánticos de resultado de test.
+          pass: "#3DDC84",
+          fail: "#E5484D",
+          flaky: "#F5A623",
+          // Neutros provisionales (se revisan al portar el diseño real del hub).
+          panel: "#111318",
+          line: "#2A2F3A",
+          text: "#E8E6DF",
+          muted: "#8A8F9C",
+        },
       },
       fontFamily: {
         display: ["'Plus Jakarta Sans'", "sans-serif"],

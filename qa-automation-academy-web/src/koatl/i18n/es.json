@@ -1,0 +1,13 @@
+{
+  "hub.title": "KOATL",
+  "hub.shelf.label": "Estante de cartuchos",
+  "hub.status.locked": "Bloqueado",
+  "cartridge.fundamentos.title": "Fundamentos",
+  "cartridge.fundamentos.subtitle": "Bases del testing · preparación CTFL v4",
+  "cartridge.fortaleza.title": "Fortaleza",
+  "cartridge.fortaleza.subtitle": "Git y GitHub",
+  "cartridge.loading": "Cargando cartucho…",
+  "cartridge.loadError": "No se pudo cargar el cartucho. Recarga la página.",
+  "cartridge.backToHub": "Volver al estante",
+  "fundamentos.loadingRoom": "FUNDAMENTOS — cargando sala…"
+}

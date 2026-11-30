@@ -109,3 +109,4 @@ Neutros provisionales (se revisan al portar el diseño real del hub): `koatl-pan
 - 2026-11-30 — Phaser 4.2.x en lugar de 3.x: proyecto nuevo, sin código v3 que migrar.
 - 2026-11-30 — El chequeo de red del chunk de Phaser queda como spec versionado.
 - 2026-11-30 — Colores de escena en constantes del engine/cartucho, no en Tailwind.
+- 2026-11-30 — El chunk del motor lleva nombre estable (`assets/phaser-<hash>.js`) vía `manualChunks` en `vite.config.ts`; el guardián de bundle lo reconoce por ese nombre, no por el hash.
