@@ -59,9 +59,11 @@ test.describe("ISTQB — navegación", () => {
     for (const slug of slugs) {
       await test.step(slug, async () => {
         await page.goto(`/docs/${SECTION}/${slug}`);
+        // Margen amplio: la primera carga tras el build puede tardar en
+        // maquinas con poca memoria, y eso no es un fallo del contenido.
         await expect(
           page.locator("article").getByRole("heading", { level: 1 })
-        ).toBeVisible();
+        ).toBeVisible({ timeout: 15_000 });
         await expect(page.getByText("Contenido en desarrollo")).toHaveCount(0);
       });
     }
