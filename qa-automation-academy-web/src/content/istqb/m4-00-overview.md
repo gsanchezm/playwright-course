@@ -1,7 +1,5 @@
 # Módulo 4: Análisis y diseño de pruebas
 
-> 🚧 **Módulo en preparación.** Las lecciones todavía no están publicadas. Esta página te adelanta qué cubre el capítulo, cuánto pesa en el examen y qué términos conviene ir reconociendo.
-
 Este es **el módulo con más peso del examen**. Aquí dejas de hablar *sobre* la prueba y empiezas a **diseñar casos de prueba**: con técnicas de caja negra (a partir de la especificación), de caja blanca (a partir de la estructura del código) y basadas en la experiencia, más los enfoques basados en la colaboración que usan los equipos ágiles.
 
 | | |
@@ -14,7 +12,7 @@ Este es **el módulo con más peso del examen**. Aquí dejas de hablar *sobre* l
 
 ---
 
-## 🎯 Qué vas a poder hacer al terminar
+## 🎯 Qué vas a poder hacer al terminar este módulo
 
 | Sección del syllabus | Objetivo | Nivel |
 |----------------------|----------|:-----:|
@@ -33,17 +31,19 @@ Este es **el módulo con más peso del examen**. Aquí dejas de hablar *sobre* l
 | 4.5 | Clasificar las distintas opciones para escribir criterios de aceptación. | K2 |
 | 4.5 | Usar el desarrollo guiado por prueba de aceptación (ATDD) para derivar casos de prueba. | K3 |
 
-## 📂 Lecciones previstas
+En el examen, este capítulo aporta **11 preguntas**: 6 de nivel K2 y 5 de nivel K3.
+
+## 📂 Lecciones
 
 | # | Lección | Sección del syllabus |
 |---|---------|:--------------------:|
-| 4.1 | Panorama de las técnicas de prueba | 4.1 |
-| 4.2 | Partición de equivalencia y análisis del valor frontera | 4.2.1 – 4.2.2 |
-| 4.3 | Tablas de decisión y transición de estado | 4.2.3 – 4.2.4 |
-| 4.4 | Caja blanca: sentencia y rama | 4.3 |
-| 4.5 | Técnicas basadas en la experiencia | 4.4 |
-| 4.6 | Enfoques basados en la colaboración | 4.5 |
-| 🚩 | Reto M4 — preguntas tipo examen, con ejercicios K3 | 4.1 – 4.5 |
+| 4.1 | [Panorama de las técnicas de prueba](/docs/istqb/m4-01-panorama-de-tecnicas) | 4.1 |
+| 4.2 | [Partición de equivalencia y análisis del valor frontera](/docs/istqb/m4-02-particion-y-valores-frontera) | 4.2.1 – 4.2.2 |
+| 4.3 | [Tablas de decisión y transición de estado](/docs/istqb/m4-03-tablas-de-decision-y-transicion-de-estado) | 4.2.3 – 4.2.4 |
+| 4.4 | [Caja blanca: sentencia y rama](/docs/istqb/m4-04-caja-blanca) | 4.3 |
+| 4.5 | [Técnicas basadas en la experiencia](/docs/istqb/m4-05-basadas-en-la-experiencia) | 4.4 |
+| 4.6 | [Enfoques basados en la colaboración](/docs/istqb/m4-06-basados-en-la-colaboracion) | 4.5 |
+| 🚩 | [Reto M4](/docs/istqb/m4-reto) — 14 preguntas tipo examen, con 5 ejercicios K3 | 4.1 – 4.5 |
 
 ## 🔑 Términos clave del capítulo
 
@@ -67,3 +67,5 @@ Este es **el módulo con más peso del examen**. Aquí dejas de hablar *sobre* l
 | técnica de prueba basada en la experiencia | *experience-based test technique* |
 | técnica de prueba de caja blanca | *white-box test technique* |
 | técnica de prueba de caja negra | *black-box test technique* |
+
+➡️ Empieza por [Panorama de las técnicas de prueba](/docs/istqb/m4-01-panorama-de-tecnicas).
