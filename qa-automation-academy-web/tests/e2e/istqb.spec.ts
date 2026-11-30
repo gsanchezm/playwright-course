@@ -37,6 +37,18 @@ test.describe("ISTQB — contenido", () => {
     }
     expect(broken).toEqual([]);
   });
+
+  test("los seis módulos del syllabus están en la navegación", () => {
+    const groups = [...new Set(section?.items.map((i) => i.group))];
+    expect(groups).toEqual([
+      "Módulo 1 · Fundamentos del testing",
+      "Módulo 2 · Testing a lo largo del SDLC",
+      "Módulo 3 · Testing estático",
+      "Módulo 4 · Análisis y diseño de pruebas",
+      "Módulo 5 · Gestión de las actividades de prueba",
+      "Módulo 6 · Herramientas de prueba",
+    ]);
+  });
 });
 
 test.describe("ISTQB — navegación", () => {

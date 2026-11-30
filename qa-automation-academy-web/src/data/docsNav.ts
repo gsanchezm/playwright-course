@@ -52,6 +52,13 @@ export const docsNav: DocSection[] = [
     available: true,
     // Solo se registran slugs cuyo .md ya existe en src/content/istqb/.
     items: [
+      { slug: "m1-00-overview", label: "1.0 Visión general", group: "Módulo 1 · Fundamentos del testing" },
+      { slug: "m1-01-que-es-el-testing", label: "1.1 ¿Qué es el testing?", group: "Módulo 1 · Fundamentos del testing" },
+      { slug: "m1-02-por-que-es-necesario", label: "1.2 ¿Por qué es necesario?", group: "Módulo 1 · Fundamentos del testing" },
+      { slug: "m1-03-siete-principios", label: "1.3 Los siete principios", group: "Módulo 1 · Fundamentos del testing" },
+      { slug: "m1-04-actividades-testware-roles", label: "1.4 Actividades, testware y roles", group: "Módulo 1 · Fundamentos del testing" },
+      { slug: "m1-05-habilidades-y-buenas-practicas", label: "1.5 Habilidades y buenas prácticas", group: "Módulo 1 · Fundamentos del testing" },
+      { slug: "m1-reto", label: "🚩 Reto M1", group: "Módulo 1 · Fundamentos del testing" },
       { slug: "m2-00-overview", label: "2.0 Visión general", group: "Módulo 2 · Testing a lo largo del SDLC" },
       { slug: "m3-00-overview", label: "3.0 Visión general", group: "Módulo 3 · Testing estático" },
       { slug: "m4-00-overview", label: "4.0 Visión general", group: "Módulo 4 · Análisis y diseño de pruebas" },
