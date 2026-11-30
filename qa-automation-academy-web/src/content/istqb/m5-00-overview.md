@@ -1,7 +1,5 @@
 # Módulo 5: Gestión de las actividades de prueba
 
-> 🚧 **Módulo en preparación.** Las lecciones todavía no están publicadas. Esta página te adelanta qué cubre el capítulo, cuánto pesa en el examen y qué términos conviene ir reconociendo.
-
 Diseñar buenos casos no sirve de mucho si nadie decidió qué probar primero, cuánto esfuerzo cuesta o cuándo parar. Este módulo cubre el lado de **gestión**: planificar y estimar, priorizar según el riesgo, dar seguimiento al avance, reportar el estado y redactar un informe de defecto que el equipo pueda atender sin pedirte aclaraciones.
 
 | | |
@@ -27,7 +25,7 @@ Diseñar buenos casos no sirve de mucho si nadie decidió qué probar primero, c
 | 5.1 | Resumir los cuadrantes de prueba y su relación con los niveles y los tipos de prueba. | K2 |
 | 5.2 | Identificar el nivel de riesgo a partir de la probabilidad y el impacto del riesgo. | K1 |
 | 5.2 | Distinguir entre riesgos de proyecto y riesgos de producto. | K2 |
-| 5.2 | Explicar cómo el análisis del riesgo de producto puede influir en la intensidad y el alcance de la prueba. | K2 |
+| 5.2 | Explicar cómo el análisis del riesgo de producto puede influir en la profundidad y el alcance de la prueba. | K2 |
 | 5.2 | Explicar qué medidas pueden tomarse ante los riesgos de producto analizados. | K2 |
 | 5.3 | Recordar las métricas que se usan en la prueba. | K1 |
 | 5.3 | Resumir el propósito, el contenido y los destinatarios de los informes de prueba. | K2 |
@@ -35,17 +33,19 @@ Diseñar buenos casos no sirve de mucho si nadie decidió qué probar primero, c
 | 5.4 | Resumir cómo la gestión de la configuración da soporte a la prueba. | K2 |
 | 5.5 | Preparar un informe de defecto. | K3 |
 
-## 📂 Lecciones previstas
+En el examen, este capítulo aporta **9 preguntas**: 1 de nivel K1, 5 de nivel K2 y 3 de nivel K3.
+
+## 📂 Lecciones
 
 | # | Lección | Sección del syllabus |
 |---|---------|:--------------------:|
-| 5.1 | El plan de prueba y los criterios de entrada y salida | 5.1.1 – 5.1.3 |
-| 5.2 | Estimación y priorización | 5.1.4 – 5.1.5 |
-| 5.3 | Pirámide de prueba y cuadrantes de prueba | 5.1.6 – 5.1.7 |
-| 5.4 | Gestión del riesgo | 5.2 |
-| 5.5 | Monitorización, control y compleción de prueba | 5.3 |
-| 5.6 | Gestión de la configuración y gestión de defectos | 5.4 – 5.5 |
-| 🚩 | Reto M5 — preguntas tipo examen, con ejercicios K3 | 5.1 – 5.5 |
+| 5.1 | [Plan de prueba y criterios](/docs/istqb/m5-01-plan-de-prueba-y-criterios) | 5.1.1 – 5.1.3 |
+| 5.2 | [Estimación y priorización](/docs/istqb/m5-02-estimacion-y-priorizacion) | 5.1.4 – 5.1.5 |
+| 5.3 | [Pirámide y cuadrantes de prueba](/docs/istqb/m5-03-piramide-y-cuadrantes) | 5.1.6 – 5.1.7 |
+| 5.4 | [Gestión del riesgo](/docs/istqb/m5-04-gestion-del-riesgo) | 5.2 |
+| 5.5 | [Monitorización, control y compleción](/docs/istqb/m5-05-monitorizacion-control-y-complecion) | 5.3 |
+| 5.6 | [Gestión de la configuración y de defectos](/docs/istqb/m5-06-configuracion-y-defectos) | 5.4 – 5.5 |
+| 🚩 | [Reto M5](/docs/istqb/m5-reto) — 14 preguntas tipo examen, con ejercicios K3 | 5.1 – 5.5 |
 
 ## 🔑 Términos clave del capítulo
 
@@ -77,3 +77,5 @@ Diseñar buenos casos no sirve de mucho si nadie decidió qué probar primero, c
 | riesgo | *risk* |
 | riesgo de producto | *product risk* |
 | riesgo de proyecto | *project risk* |
+
+➡️ Empieza por [Plan de prueba y criterios](/docs/istqb/m5-01-plan-de-prueba-y-criterios).
