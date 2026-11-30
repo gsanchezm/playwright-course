@@ -16,6 +16,11 @@ const setupModules = import.meta.glob(
   { query: "?raw", import: "default", eager: true }
 ) as Record<string, string>;
 
+const istqbModules = import.meta.glob(
+  "../content/istqb/*.md",
+  { query: "?raw", import: "default", eager: true }
+) as Record<string, string>;
+
 const typescriptModules = import.meta.glob(
   "../content/typescript/*.md",
   { query: "?raw", import: "default", eager: true }
@@ -58,6 +63,7 @@ function buildSlugMap(
 }
 
 const setupContent = buildSlugMap(setupModules);
+const istqbContent = buildSlugMap(istqbModules);
 const typescriptContent = buildSlugMap(typescriptModules);
 const gitGithubContent = buildSlugMap(gitGithubModules);
 const playwrightContent = buildSlugMap(playwrightModules);
@@ -83,6 +89,7 @@ const LEGACY_REDIRECTS: Record<string, string> = {
 
 function getContent(section: string, slug: string): string | null {
   if (section === "setup") return setupContent[slug] ?? null;
+  if (section === "istqb") return istqbContent[slug] ?? null;
   if (section === "typescript") return typescriptContent[slug] ?? null;
   if (section === "git-github") return gitGithubContent[slug] ?? null;
   if (section === "playwright") return playwrightContent[slug] ?? null;

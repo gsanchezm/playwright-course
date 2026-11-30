@@ -17,6 +17,7 @@ export type DocItem = {
 // Cursos (grid) y por la sidebar de /docs para mantenerlos consistentes.
 export const sectionOrder = [
   "setup",
+  "istqb",
   "regex",
   "typescript",
   "git-github",
@@ -42,6 +43,20 @@ export const docsNav: DocSection[] = [
       { slug: "07-playwright-browsers", label: "Playwright browsers" },
       { slug: "08-herramientas-ia", label: "Herramientas de IA" },
       { slug: "verificacion", label: "Verificación final" },
+    ],
+  },
+  {
+    id: "istqb",
+    title: "ISTQB Foundation Level v4",
+    accent: "muted",
+    available: true,
+    // Solo se registran slugs cuyo .md ya existe en src/content/istqb/.
+    items: [
+      { slug: "m2-00-overview", label: "2.0 Visión general", group: "Módulo 2 · Testing a lo largo del SDLC" },
+      { slug: "m3-00-overview", label: "3.0 Visión general", group: "Módulo 3 · Testing estático" },
+      { slug: "m4-00-overview", label: "4.0 Visión general", group: "Módulo 4 · Análisis y diseño de pruebas" },
+      { slug: "m5-00-overview", label: "5.0 Visión general", group: "Módulo 5 · Gestión de las actividades de prueba" },
+      { slug: "m6-00-overview", label: "6.0 Visión general", group: "Módulo 6 · Herramientas de prueba" },
     ],
   },
   {
