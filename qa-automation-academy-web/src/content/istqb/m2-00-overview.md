@@ -1,7 +1,5 @@
 # Módulo 2: Testing a lo largo del SDLC
 
-> 🚧 **Módulo en preparación.** Las lecciones todavía no están publicadas. Esta página te adelanta qué cubre el capítulo, cuánto pesa en el examen y qué términos conviene ir reconociendo.
-
 La prueba no ocurre en el vacío: cambia según **cómo** tu equipo construye software. Este módulo conecta la prueba con el ciclo de vida de desarrollo de software (*software development lifecycle*, SDLC): qué cambia entre un modelo secuencial y uno iterativo, qué aportan DevOps y el desplazamiento a la izquierda (*shift left*), cómo se reparte el trabajo en niveles y tipos de prueba, y qué se prueba cuando el sistema ya está en producción.
 
 | | |
@@ -12,7 +10,7 @@ La prueba no ocurre en el vacío: cambia según **cómo** tu equipo construye so
 
 ---
 
-## 🎯 Qué vas a poder hacer al terminar
+## 🎯 Qué vas a poder hacer al terminar este módulo
 
 | Sección del syllabus | Objetivo | Nivel |
 |----------------------|----------|:-----:|
@@ -27,16 +25,18 @@ La prueba no ocurre en el vacío: cambia según **cómo** tu equipo construye so
 | 2.2 | Distinguir la prueba de confirmación de la prueba de regresión. | K2 |
 | 2.3 | Resumir la prueba de mantenimiento y qué la dispara. | K2 |
 
-## 📂 Lecciones previstas
+En el examen, este capítulo aporta **6 preguntas**: 2 de nivel K1 y 4 de nivel K2.
+
+## 📂 Lecciones
 
 | # | Lección | Sección del syllabus |
 |---|---------|:--------------------:|
-| 2.1 | El SDLC y su impacto en la prueba | 2.1.1 – 2.1.2 |
-| 2.2 | Test-first, DevOps, shift left y retrospectivas | 2.1.3 – 2.1.6 |
-| 2.3 | Niveles de prueba | 2.2.1 |
-| 2.4 | Tipos de prueba, confirmación y regresión | 2.2.2 – 2.2.3 |
-| 2.5 | Prueba de mantenimiento | 2.3 |
-| 🚩 | Reto M2 — preguntas tipo examen | 2.1 – 2.3 |
+| 2.1 | [El SDLC y su impacto en la prueba](/docs/istqb/m2-01-sdlc-y-prueba) | 2.1.1 – 2.1.2 |
+| 2.2 | [Test-first, DevOps y shift left](/docs/istqb/m2-02-test-first-devops-shift-left) | 2.1.3 – 2.1.6 |
+| 2.3 | [Niveles de prueba](/docs/istqb/m2-03-niveles-de-prueba) | 2.2.1 |
+| 2.4 | [Tipos de prueba, confirmación y regresión](/docs/istqb/m2-04-tipos-de-prueba) | 2.2.2 – 2.2.3 |
+| 2.5 | [Prueba de mantenimiento](/docs/istqb/m2-05-prueba-de-mantenimiento) | 2.3 |
+| 🚩 | [Reto M2](/docs/istqb/m2-reto) — 10 preguntas tipo examen | 2.1 – 2.3 |
 
 ## 🔑 Términos clave del capítulo
 
@@ -59,3 +59,5 @@ La prueba no ocurre en el vacío: cambia según **cómo** tu equipo construye so
 | prueba funcional | *functional testing* |
 | prueba no funcional | *non-functional testing* |
 | tipo de prueba | *test type* |
+
+➡️ Empieza por [El SDLC y su impacto en la prueba](/docs/istqb/m2-01-sdlc-y-prueba).
