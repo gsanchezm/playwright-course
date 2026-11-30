@@ -13,6 +13,10 @@ import Footer from "@/sections/Footer";
 const DocsPage = lazy(() => import("@/pages/DocsPage"));
 const CursosPage = lazy(() => import("@/pages/CursosPage"));
 const LeccionPage = lazy(() => import("@/pages/LeccionPage"));
+// Koatl: capa gamificada. CartridgePage carga Phaser con import() dinámico, así
+// que el motor nunca entra al bundle inicial ni al de la documentación.
+const KoatlHubPage = lazy(() => import("@/koatl/hub/KoatlHubPage"));
+const CartridgePage = lazy(() => import("@/koatl/CartridgePage"));
 
 function LandingPage() {
   return (
@@ -49,6 +53,8 @@ export default function App() {
           <Route path="/docs" element={<Navigate to="/docs/setup" replace />} />
           <Route path="/docs/:section" element={<DocsPage />} />
           <Route path="/docs/:section/:slug" element={<DocsPage />} />
+          <Route path="/koatl" element={<KoatlHubPage />} />
+          <Route path="/koatl/:cartridgeId" element={<CartridgePage />} />
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Suspense>

@@ -13,6 +13,17 @@ export default defineConfig({
     outDir: "dist",
     sourcemap: false,
     target: "es2022",
+    rollupOptions: {
+      output: {
+        // Nombre estable para el chunk del motor de Koatl: assets/phaser-<hash>.js.
+        // Sin esto Rollup lo llama index-<hash>.js (por cartridges/*/index.ts) y
+        // el guardián de bundle de tests/e2e/koatl.spec.ts no podría reconocerlo.
+        // Solo se alcanza por import() dinámico: no debe aparecer en index.html.
+        manualChunks(id) {
+          return /[\\/]node_modules[\\/]phaser[\\/]/.test(id) ? "phaser" : undefined;
+        },
+      },
+    },
   },
   preview: {
     port: 4173,

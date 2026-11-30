@@ -219,6 +219,8 @@ $RECYCLE.BIN/
 !/docs/render-landing/
 .claude/
 CLAUDE.md
+# Excepcion: la guia del modulo Koatl de la web se versiona a proposito
+!qa-automation-academy-web/CLAUDE.md
 design_handoff_qa_academy_redesign/
 # End of https://www.toptal.com/developers/gitignore/api/node,macos,windows,visualstudiocode
 

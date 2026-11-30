@@ -1,0 +1,112 @@
+# Koatl — en qa-automation-academy-web
+
+Este repo es un monorepo de cursos de QA. La app web vive en `qa-automation-academy-web/` (React 18 + Vite 5 + TypeScript estricto + Tailwind 3 + react-router 7), desplegada en Render como sitio estático (`render.yaml`, rootDir `qa-automation-academy-web`, PR previews activos). **Todo el trabajo de Koatl ocurre dentro de `qa-automation-academy-web/src/koatl/`; no tocar las carpetas de cursos del monorepo ni el contenido existente de `/docs` salvo que se pida.**
+
+Motor de juego: **Phaser 4** (4.2.x). No usar ejemplos ni APIs de Phaser 3 sin verificarlos contra los tipos instalados.
+
+## Qué es Koatl
+
+Capa gamificada de la academia: cada tema es un "cartucho" de videojuego retro (Fundamentos/Castlevania, Fortaleza/Git, Contra/TypeScript, Gradius/Playwright…). Se accede desde la ruta `/koatl` (hub con estante de cartuchos) y cada juego corre en `/koatl/:cartridgeId`.
+
+**Koatl es solo marca y logo.** Nada de mitología ni referencias aztecas/náhuatl en juegos, textos o arte. Los enemigos son "bugs": criaturas inventadas. La paleta jade/oro viene del logo, no de referencia cultural.
+
+## Objetivo actual (POC)
+
+Vertical slice del cartucho **Fundamentos** (plataformero estilo Castlevania, ambientación castillo gótico): una sala jugable con héroe, enemigos, puerta con puzzle, y después el jefe. Gameplay primero, arte después (placeholders de rectángulos hasta la fase de arte).
+
+Loop de una sala:
+1. El héroe (explorador con linterna) camina, salta y ataca con un haz de luz corto.
+2. Los bugs patrullan con una afirmación oculta sobre el tema de la sala. Al iluminarlos se revela: si es verdadera se disuelven y sueltan escamas; si es un mito, atacan y hay que esquivar y golpear.
+3. El guía (bibliotecario fantasma) dice una sola línea al entrar. Sin cuadros de lección largos.
+4. La puerta de salida se abre con el mini-editor "completa el hueco": caso de prueba con dos huecos y tres opciones; acierto abre, error da pista.
+5. Jefe "El Requisito Ambiguo": tres fases (caso feliz, borde, negativo) con patrones de ataque distintos; exponer el punto débil muestra un hueco a completar que quita un tercio de la barra.
+
+## Arquitectura del módulo Koatl
+
+```
+src/koatl/
+  cartridges.ts     # registro de cartuchos (id, claves i18n, estado), SIN Phaser
+  CartridgePage.tsx # página React que monta/desmonta un cartucho
+  hub/              # página React del estante (ruta /koatl), SIN Phaser
+  engine/           # bootstrap de Phaser (createGame.ts), config.ts, escena base, input, HUD
+  cartridges/
+    fundamentos/    # escenas y entidades del plataformero + index.ts con el contrato
+  content/          # afirmaciones, puzzles, textos del guía — datos TS/JSON
+  i18n/             # es.json, en.json, pt-BR.json (solo del módulo Koatl) + t()
+  save/             # progreso en localStorage + bus de eventos
+```
+
+Reglas duras:
+
+- **Phaser nunca entra al bundle inicial.** Las rutas `/koatl` y `/koatl/:cartridgeId` se agregan en `App.tsx` con `lazy()` (mismo patrón que `DocsPage`). Phaser se carga con `import()` dinámico solo desde la página del juego. `engine/` y `cartridges/*/` son los únicos lugares que importan `phaser` como valor; el hub, el registro y `CartridgePage` solo pueden usar `import type`. Verificar con `pnpm build` que `phaser` queda en su propio chunk y que `dist/index.html` no lo precarga.
+- **Montaje/desmontaje limpio:** `CartridgePage` monta el cartucho en un `useEffect` con bandera `cancelled` (si se desmonta a media descarga no debe quedar un juego huérfano) y en el cleanup llama `unmount()`, que termina en `game.destroy(true)`. Canvas lógico 320×180, `pixelArt: true`, `roundPixels: true`, `Scale.FIT`. Nunca más de un `<canvas>` vivo.
+- **Contrato de cartucho:** cada juego exporta `{ id, mount(container, ctx), unmount() }` con `ctx = { lang, progress }`. El engine no conoce cartuchos concretos: `createGame` recibe las escenas como parámetro.
+- **Progreso desacoplado:** el juego emite eventos (`roomCompleted`, `scalesEarned`, `cartridgeCompleted`); `save/` persiste en `localStorage`. Nada de lógica de desbloqueo dentro de las escenas.
+- **El contenido pedagógico es dato, no código:** afirmaciones, preguntas, pistas y líneas del guía viven en `content/` e `i18n/`, nunca hardcodeadas en escenas.
+- Input abstraído en `engine/input.ts`: las entidades leen acciones (`left`, `right`, `jump`, `attack`), no teclas. Teclado en escritorio, pad táctil en pantallas táctiles.
+
+## Convivencia con la academia
+
+- El sitio usa tokens `qa-*` (ver `src/styles/design-system.md`); **no modificarlos**. Koatl agrega sus propios tokens con prefijo `koatl-` en `tailwind.config.ts` y los usa solo bajo `/koatl`.
+- Koatl no se enlaza desde Header ni Home hasta que se decida publicarlo.
+
+Tokens `koatl-*` (marca, aprobados):
+
+| Token               | Valor   | Uso                          |
+|---------------------|---------|------------------------------|
+| `koatl-black`       | #000000 | fondo base                   |
+| `koatl-jade-dark`   | #106060 | jade oscuro                  |
+| `koatl-jade`        | #207070 | jade medio                   |
+| `koatl-turquoise`   | #3FA9A0 | acento / cartucho disponible |
+| `koatl-gold-shadow` | #B08050 | oro sombra                   |
+| `koatl-gold`        | #D0B070 | oro base / completado        |
+| `koatl-gold-light`  | #F0D090 | oro luz                      |
+| `koatl-pass`        | #3DDC84 | semántico: pass              |
+| `koatl-fail`        | #E5484D | semántico: fail              |
+| `koatl-flaky`       | #F5A623 | semántico: flaky             |
+
+Neutros provisionales (se revisan al portar el diseño real del hub): `koatl-panel` #111318, `koatl-line` #2A2F3A, `koatl-text` #E8E6DF, `koatl-muted` #8A8F9C.
+
+- Estados de cartucho: disponible = borde jade/turquesa, completado = borde oro, bloqueado = gris desaturado.
+- **Los colores de las escenas no son tokens de Tailwind.** La ambientación de cada juego vive en constantes de `engine/config.ts` o del cartucho (p. ej. fondo azul-gris de Fundamentos `0x3d4a5c`). Jade/oro se reserva para hub y HUD.
+- Tipografías: las de marca Koatl solo en el hub y HUD (Press Start 2P / Silkscreen para HUD); el resto del sitio no cambia.
+- Cada sala puede enlazar a la lección `.md` existente en `/docs` como "profundizar". Para Fundamentos la fuente es "Preparación CTFL v4" (guía de estudio no oficial: no usar logo ISTQB ni presentarla como curso oficial); para Fortaleza, el curso git-github ya publicado.
+- Pixel-art limpio: píxeles grandes, colores planos, contornos nítidos, **sin dithering**.
+
+## Idiomas
+
+- El módulo Koatl nace trilingüe: `es` (default), `en`, `pt-BR`. Toda cadena visible del hub y los juegos pasa por `t('clave')`, también en placeholders. Mientras no llegue la fase de i18n basta con `es.json` y un `t()` mínimo; el registro de cartuchos guarda claves, no textos.
+- El resto del sitio sigue en español y no se migra ahora.
+- El código de los ejercicios (casos de prueba, snippets) siempre en inglés, en los tres idiomas.
+- Diseñar cajas con 20–30 % de margen de expansión; nunca partir palabras con guion.
+
+## Convenciones
+
+- Código, identificadores, commits y nombres de archivo en inglés; comentarios en español (convención del repo).
+- TypeScript estricto, sin `any`. pnpm (no npm). Preferir patrones funcionales y despacho con `ReadonlyMap` + guard clauses sobre `switch/case`.
+- Sin números mágicos en escenas; constantes en `engine/config.ts`.
+- Conventional Commits (`feat:`, `fix:`, `chore:`, `content:`). Trabajar en la rama `feat/koatl` y abrir PR (los PR previews de Render sirven para revisar en vivo).
+- No instalar dependencias sin justificarlo primero. La única prevista ahora: `phaser`.
+
+## Flujo de trabajo
+
+- Antes de implementar una feature, proponer un plan corto y esperar aprobación.
+- Una feature por sesión. Orden: rutas + shell → hub → loop de movimiento → bugs con afirmación → puerta con mini-editor → HUD → jefe → i18n/progreso → tests → arte.
+- Cada feature termina con `pnpm build` sin errores y `pnpm test:e2e` en verde (correr desde `qa-automation-academy-web/`).
+- Los tests Playwright de `/koatl` se escriben con intención didáctica: servirán como material del cartucho Gradius.
+- `tests/e2e/koatl.spec.ts` incluye un guardián de bundle (Phaser no se pide en `/` ni en `/docs`, sí en `/koatl/:id`) y un ida y vuelta hub ↔ cartucho que comprueba un solo canvas y cero `pageerror`. No deben depender del hash del chunk.
+
+## Comandos (desde qa-automation-academy-web/)
+
+- `pnpm dev` — servidor Vite en :5173
+- `pnpm build` — `tsc -b && vite build`
+- `pnpm test:e2e` — Playwright
+
+## Decisiones cerradas
+
+(Agregar aquí cada decisión aprobada para no reabrirla en sesiones futuras.)
+
+- 2026-11-30 — Phaser 4.2.x en lugar de 3.x: proyecto nuevo, sin código v3 que migrar.
+- 2026-11-30 — El chequeo de red del chunk de Phaser queda como spec versionado.
+- 2026-11-30 — Colores de escena en constantes del engine/cartucho, no en Tailwind.
+- 2026-11-30 — El chunk del motor lleva nombre estable (`assets/phaser-<hash>.js`) vía `manualChunks` en `vite.config.ts`; el guardián de bundle lo reconoce por ese nombre, no por el hash.
