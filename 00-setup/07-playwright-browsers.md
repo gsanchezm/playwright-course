@@ -72,7 +72,7 @@ $ pnpm exec playwright install --with-deps
 
 ```bash
 $ pnpm exec playwright --version
-Version 1.47.0    # ← debe ser 1.40+
+Version 1.65.1    # ← la que traen hoy los proyectos del curso
 ```
 
 Y corre el test "hello world" del módulo 1:

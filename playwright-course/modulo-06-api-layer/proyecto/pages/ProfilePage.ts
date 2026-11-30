@@ -59,7 +59,18 @@ export class ProfilePage extends BasePage {
 
   async goto(): Promise<void> {
     // Requiere sesión activa (si no, la app redirige a login).
+    //
+    // La pantalla pinta el formulario vacío y DESPUÉS llega
+    // GET /api/users/me/profile, que lo repinta con los datos guardados.
+    // Si llenas un campo antes de esa respuesta, la app lo pisa. Por eso
+    // esperamos el dato, no el dibujo: la espera se registra ANTES de
+    // navegar, para no perder una respuesta rápida.
+    const profileLoaded = this.page.waitForResponse((response) =>
+      response.url().includes("/api/users/me/profile"),
+    );
     await this.page.goto(this.path);
+    const response = await profileLoaded;
+    await response.finished();
   }
 
   /**

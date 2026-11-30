@@ -54,7 +54,7 @@ fluent-interface-course/
 
 ## Requisitos
 
-- **Node.js 20+** (LTS).
+- **Node.js**: LTS recomendada: v26 o v24 (v20+ funciona).
 - **pnpm** (gestor de paquetes de este proyecto).
 - Conexión a internet: los tests corren contra OmniPizza desplegado en Render.
 

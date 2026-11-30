@@ -221,3 +221,6 @@ $RECYCLE.BIN/
 CLAUDE.md
 design_handoff_qa_academy_redesign/
 # End of https://www.toptal.com/developers/gitignore/api/node,macos,windows,visualstudiocode
+
+# Plan de 30 h (guia del instructor + ejercicios): material local, no se versiona
+plan-30h/

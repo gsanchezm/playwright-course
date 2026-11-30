@@ -77,8 +77,8 @@ Equipo de agentes (opc.)     M09       AGENTS.md + agents/ + skills/qa-flow (+ M
 
 ## Requisitos
 
-- Node.js **v24 LTS** (v20+ mínimo).
-- **pnpm** 10+ (`npm install -g pnpm`).
+- Node.js **LTS** (v26 o v24; v20+ mínimo).
+- **pnpm** 12, la más reciente (`npm install -g pnpm`); funciona desde la 10.
 - VS Code con la extensión oficial **Playwright Test for VSCode**.
 - GitHub CLI (`gh`) para el módulo M08.
 - Recomendado: haber completado [TypeScript para QA](../typescript-qa-course/). Git/GitHub se enseña embebido aquí (M00 fundamentos; crear y conectar el repo a GitHub en M04; PRs y push de trabajo en M05); el [curso completo de Git/GitHub](../git-github-course/) es referencia profunda opcional.

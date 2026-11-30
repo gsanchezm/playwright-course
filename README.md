@@ -157,8 +157,8 @@ pnpm test:e2e:ui  # tests con UI mode
 |---------|------------|
 | **Idioma de comentarios** | Español (la audiencia es LATAM) |
 | **Idioma de código** | Inglés (variables, funciones, clases, selectores) |
-| **Gestor de paquetes** | pnpm 10+ (no npm, no yarn) |
-| **Versión de Node** | 24 LTS recomendada (mínimo 20) |
+| **Gestor de paquetes** | pnpm 12, la más reciente (no npm, no yarn) |
+| **Versión de Node** | LTS recomendada: 26 o 24 (mínimo 20; el curso de CSS/XPath pide 22.22 o superior) |
 | **TypeScript** | strict: true en todos los proyectos |
 | **Locators de Playwright** | `getByRole` / `getByLabel` / `getByTestId` (nunca CSS frágil) |
 | **Estilo de commits** | `<tipo>: <descripción imperativa>` (ver curso de Git, módulo 2) |

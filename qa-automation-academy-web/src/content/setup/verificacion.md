@@ -29,16 +29,16 @@ echo "" && echo "=== SSH a GitHub ===" && ssh -T git@github.com
 /bin/zsh                              ← o /bin/bash
 
 === Node.js ===
-v24.x.x                               ← v24.x (LTS)
+v26.x.x                               ← v26.x o v24.x (LTS)
 
 === npm ===
-10.2.4                                ← cualquier 9.x o 10.x
+11.x.x                                ← cualquier 10.x u 11.x
 
 === pnpm ===
-10.x.x                                ← v10.x o superior
+12.x.x                                ← v12.x, la más reciente
 
 === TypeScript ===
-Version 5.x.x
+Version 7.x.x
 
 === Git ===
 git version 2.45.2                    ← v2.40 o superior
@@ -62,8 +62,8 @@ Hi tu-usuario! You've successfully authenticated, but GitHub does not provide sh
 
 ### 📘 Para el curso de TypeScript
 
-- [ ] `node --version` muestra v20+ (v24 LTS recomendado)
-- [ ] `pnpm --version` muestra 10+
+- [ ] `node --version` muestra v20+ (LTS recomendada: v26 o v24)
+- [ ] `pnpm --version` muestra 12.x (desde la 10 funciona)
 - [ ] VS Code abre con `code .`
 - [ ] La extensión "Pretty TypeScript Errors" está instalada (opcional)
 
@@ -136,8 +136,8 @@ Debe correr los smoke del Módulo 1 en verde (proyecto `ui-anon`, un solo navega
 Marca todo lo siguiente:
 
 - [ ] Mi terminal es moderna (Terminal.app, iTerm2, Windows Terminal o equivalente)
-- [ ] Node.js v20+ (v24 LTS recomendado) instalado y verificado
-- [ ] pnpm v10+ instalado y verificado
+- [ ] Node.js v20+ (LTS recomendada: v26 o v24) instalado y verificado
+- [ ] pnpm v12 (o al menos v10) instalado y verificado
 - [ ] Git v2.40+ instalado y configurado con mi nombre y correo
 - [ ] VS Code instalado con las extensiones recomendadas
 - [ ] Cuenta de GitHub creada con 2FA activado

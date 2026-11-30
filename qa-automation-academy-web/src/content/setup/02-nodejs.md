@@ -4,7 +4,7 @@
 
 > **Sitio oficial:** https://nodejs.org/
 
-> **Versión recomendada para el curso:** **v24 LTS "Krypton"** (Long Term Support).
+> **Versión recomendada para el curso:** una **LTS** (Long Term Support): **v26 "Lithium"**, la vigente, o **v24 "Krypton"**. Los cursos de TypeScript y de Playwright están probados con las dos.
 
 ---
 
@@ -85,10 +85,10 @@ Abre una terminal **nueva** (las viejas no ven los cambios de PATH) y ejecuta:
 
 ```bash
 $ node --version
-v24.x.x    # ← debe ser 24.x.x (LTS)
+v26.x.x    # ← debe ser 26.x.x o 24.x.x (las dos son LTS)
 
 $ npm --version
-10.2.4      # ← cualquier versión 9.x o 10.x está bien
+11.x.x      # ← cualquier versión 10.x u 11.x está bien
 ```
 
 Si los dos comandos imprimen versiones, **Node.js está listo**.
@@ -130,7 +130,7 @@ Elige el flujo según cómo instalaste Node originalmente:
 
 Tus paquetes globales y proyectos se conservan; solo cambia el motor de Node. Reabre la terminal y verifica con `node -v`.
 
-> ⚠️ Evita las versiones "Current" impares (25, 26…): pueden ser inestables y algunas removieron Corepack.
+> ⚠️ Evita las versiones "Current" impares (25, 27…): pueden ser inestables. Y ten en cuenta que Corepack dejó de venir incluido desde Node 25, así que la LTS 26 tampoco lo trae: instala pnpm con npm.
 
 ---
 
@@ -151,7 +151,7 @@ Tus paquetes globales y proyectos se conservan; solo cambia el motor de Node. Re
   ```
 
 ### Tengo Node.js v20 ¿es suficiente?
-Sí, los cursos funcionan con **v20+**, pero **v24 LTS es lo recomendado**. Si tu proyecto del trabajo usa otra versión, no la cambies.
+Para TypeScript, Git y Playwright sí: funcionan con **v20+**. El curso de CSS/XPath no: su motor (jsdom 31) pide Node 22.22+, 24.15+ o 26. Lo recomendado es **una LTS vigente (v26 o v24)**. Si tu proyecto del trabajo usa otra versión, no la cambies.
 
 ### ¿Puedo usar Bun o Deno en vez de Node.js?
 Para este curso, **no**. Usaremos Node.js + pnpm porque son los más comunes en equipos de QA reales. Bun/Deno son alternativas válidas pero no las cubrimos.

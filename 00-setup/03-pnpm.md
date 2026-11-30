@@ -4,7 +4,7 @@
 
 > **Sitio oficial:** https://pnpm.io/
 
-> **Versión recomendada:** **10.x o superior**.
+> **Versión recomendada:** **12.x**, la más reciente (los cursos funcionan desde la 10.x).
 
 ---
 
@@ -51,7 +51,7 @@ $ brew install pnpm
 
 ```bash
 $ pnpm --version
-10.x.x    # ← debe ser 10.x o superior
+12.x.x    # ← 12.x es la más reciente (desde 10.x funciona)
 ```
 
 Si imprime un número de versión, está listo.
@@ -94,7 +94,7 @@ En el curso usaremos TypeScript dentro de cada proyecto (Playwright ya lo trae).
 
 ```bash
 $ npm install -g typescript   # útil para verificar versiones y compilar fuera de proyectos
-$ tsc -v                       # Version 5.x.x
+$ tsc -v                       # Version 7.x.x
 ```
 
 > **Buena práctica:** en cada proyecto agrégalo como dev-dependency con `pnpm add -D typescript`. Playwright ya lo incluye al crear el proyecto en TypeScript.

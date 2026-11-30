@@ -81,8 +81,8 @@ Vas a escribir tu primer caso de prueba automatizado **como lo haría un tester 
 
 Antes de empezar, asegúrate de tener (revisa con `node -v` / `pnpm -v` / `git --version`):
 
-- **Node.js 24.x** (`node -v` → `v24.x.x`)
-- **pnpm 10+** (`pnpm -v` → `10.x.x` o superior)
+- **Node.js LTS** (`node -v` → `v26.x.x` o `v24.x.x`)
+- **pnpm 12** (`pnpm -v` → `12.x.x`; desde la 10 funciona)
 - **Git** instalado (`git --version`) — el repo lo creaste en M00 (`git init` + primer commit); **no** hay un proyecto Playwright compartido en la raíz del curso.
 - Entrar al **`proyecto/` de este módulo** — es aquí donde construyes todo con el installer. A diferencia de M02-M06 (donde el `package.json` ya viene y arrancas con `pnpm install`), en M01 lo **genera el installer** en el Paso 1:
   ```bash
@@ -347,7 +347,6 @@ test -f tsconfig.json && echo "Ya existe" || cat > tsconfig.json <<'EOF'
   "compilerOptions": {
     "target": "ES2022",
     "module": "commonjs",
-    "moduleResolution": "node",
     "strict": true,
     "exactOptionalPropertyTypes": false,
     "esModuleInterop": true,
@@ -372,7 +371,6 @@ EOF
   "compilerOptions": {
     "target": "ES2022",
     "module": "commonjs",
-    "moduleResolution": "node",
     "strict": true,
     "exactOptionalPropertyTypes": false,
     "esModuleInterop": true,
@@ -395,7 +393,6 @@ EOF
 |---|---|---|
 | `target: "ES2022"` | A qué versión de JavaScript se traduce tu TS | Node 20 ejecuta ES2022 nativo; sintaxis moderna sin transpilar de más |
 | `module: "commonjs"` | Formato de módulos que asume/emite (`require`/`module.exports`) | Es lo que el runner de Playwright usa al ejecutar en Node |
-| `moduleResolution: "node"` | Estrategia para localizar lo que importas (`node_modules`, `index`…) | Resuelve `@playwright/test` y `dotenv` como lo hace Node |
 | `strict: true` | Enciende la familia completa de chequeos estrictos (`noImplicitAny`, `strictNullChecks`…) | Errores en compile-time, no a mitad de una corrida de 40s |
 | `exactOptionalPropertyTypes: false` | **NO** forma parte de `strict`; en `true` prohíbe asignar `undefined` explícito a una propiedad opcional (`prop?: T`) | **Debe** quedar en `false` en este curso (ver recuadro ⚠️ abajo) |
 | `esModuleInterop: true` | Permite `import` default sobre paquetes CommonJS | Sin esto algunos imports de librerías npm obligan a sintaxis rara |
@@ -409,6 +406,9 @@ EOF
 > Esta flag **no viene incluida en `strict`** (hay que encenderla aparte), y aquí la dejamos apagada **a propósito**. La evidencia sale del propio curso: si la activas, el `playwright.config.ts` deja de compilar. La línea `workers: process.env.CI ? 2 : undefined` — el patrón que genera el installer oficial y que enseñamos en M08 — lanza **TS2769**, porque Playwright declara `workers?: number | string` y la flag prohíbe asignarle un `undefined` explícito a esa propiedad opcional. `strict: true` ya te da la red de seguridad importante.
 >
 > ⚠️ **Ojo, esto NO es excusa para usar `storageState: undefined`** en M07 para renunciar a la sesión heredada — aunque también compilaría por la misma razón (Playwright le añadió `| undefined` al tipo). A diferencia de `workers`, ahí `undefined` SÍ compila pero NO hace lo que parece: Playwright lo trata como "no anular" (no como "vaciar"), así que la sesión heredada se cuela igual y el test falla en runtime. El patrón correcto para renunciar al badge es un `storageState` vacío explícito: `test.use({ storageState: { cookies: [], origins: [] } })`.
+
+> ⚠️ **¿Vienes de un tutorial antiguo? No añadas `"moduleResolution": "node"`.**
+> TypeScript 7 eliminó esa opción: con ella, `tsc` se detiene con `error TS5108: Option 'moduleResolution=node10' has been removed`. Este `tsconfig.json` no la necesita: sin esa línea, `pnpm exec tsc --noEmit` pasa.
 
 Verifica:
 

@@ -12,7 +12,7 @@
 | Herramienta | TypeScript | Git/GitHub | Playwright |
 |-------------|:----------:|:----------:|:----------:|
 | Terminal moderna | ✅ | ✅ | ✅ |
-| Node.js (v24 LTS) | ✅ | — | ✅ |
+| Node.js (LTS: v26 o v24) | ✅ | — | ✅ |
 | pnpm | ✅ | — | ✅ |
 | Git | ✅ recomendado | ✅ | ✅ |
 | VS Code | ✅ | ✅ | ✅ |

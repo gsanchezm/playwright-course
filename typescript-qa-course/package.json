@@ -12,7 +12,7 @@
     "m6": "tsx modulo-06-interfaces/ejemplo.ts"
   },
   "devDependencies": {
-    "typescript": "^5.7.0",
-    "tsx": "^4.19.0"
+    "typescript": "^7.0.2",
+    "tsx": "^4.23.15"
   }
 }
