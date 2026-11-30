@@ -4,7 +4,7 @@
 
 Las técnicas de las lecciones 2 y 3 miran lo que el software **promete**. La caja blanca mira cómo lo **hace**: su estructura interna y su procesamiento. A diferencia de la caja negra, aquí el probador (*tester*) se apoya en el código del objeto de prueba (*test object*).
 
-El syllabus se centra en dos técnicas de caja blanca (*white-box test techniques*): la prueba de sentencia (*statement testing*) y la prueba de rama (*branch testing*). Existen técnicas más rigurosas para entornos de seguridad crítica, pero quedan fuera del syllabus.
+El syllabus se centra en dos técnicas de prueba de caja blanca (*white-box test techniques*): la prueba de sentencia (*statement testing*) y la prueba de rama (*branch testing*). Existen técnicas más rigurosas para entornos de seguridad crítica, pero quedan fuera del syllabus.
 
 ## Un ejemplo de código
 

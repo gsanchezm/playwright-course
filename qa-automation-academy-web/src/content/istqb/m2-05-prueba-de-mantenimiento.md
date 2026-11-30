@@ -29,7 +29,7 @@ Probar los cambios en un sistema en operación (*operational system*) incluye do
 1. **Evaluar si la implementación del cambio tuvo éxito.**
 2. **Revisar si hubo regresiones** en las partes del sistema que no cambiaron, que suelen ser la mayor parte del sistema.
 
-La segunda parte conecta con la [lección 4](/docs/istqb/m2-04-tipos-de-prueba): la regresión (*regression testing*) es la que comprueba que lo que no se tocó sigue funcionando.
+La segunda parte conecta con la [lección 4](/docs/istqb/m2-04-tipos-de-prueba): la prueba de regresión (*regression testing*) es la que comprueba que lo que no se tocó sigue funcionando.
 
 El alcance de la prueba de mantenimiento depende, sobre todo, de tres factores:
 

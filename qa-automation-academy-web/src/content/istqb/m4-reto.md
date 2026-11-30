@@ -274,8 +274,8 @@ Repasa: [Caja blanca: sentencia y rama](/docs/istqb/m4-04-caja-blanca)
 
 Cualquier conjunto con 100 % de ramas también logra 100 % de sentencias, pero no al revés.
 
-- **c)** Es al revés: 100 % de sentencia no garantiza 100 % de rama.
 - **b)** Los bucles tienen ramas: la salida o la continuación del bucle son ramas condicionales.
+- **c)** Es al revés: 100 % de sentencia no garantiza 100 % de rama.
 - **d)** Esa fórmula no corresponde a la definición: la cobertura de rama es ramas ejercitadas entre total de ramas.
 
 Repasa: [Caja blanca: sentencia y rama](/docs/istqb/m4-04-caja-blanca)
@@ -294,9 +294,9 @@ Repasa: [Caja blanca: sentencia y rama](/docs/istqb/m4-04-caja-blanca)
 
 Anticipar errores antes de ejecutar, a partir de fallos pasados y de errores típicos de los desarrolladores, es predicción de errores.
 
+- **a)** La prueba de regresión comprueba que un cambio no causó efectos adversos; no es una técnica basada en la experiencia.
 - **b)** En la exploratoria las pruebas se diseñan y ejecutan al mismo tiempo, no antes.
 - **c)** La caja blanca se basa en la estructura del código, no en la experiencia del probador.
-- **a)** La prueba de regresión comprueba que un cambio no causó efectos adversos; no es una técnica basada en la experiencia.
 
 Repasa: [Técnicas basadas en la experiencia](/docs/istqb/m4-05-basadas-en-la-experiencia)
 
@@ -332,9 +332,9 @@ Repasa: [Enfoques basados en la colaboración](/docs/istqb/m4-06-basados-en-la-c
 
 Una tabla de entrada y salida es un formato orientado a reglas, y el syllabus lo menciona expresamente.
 
+- **a)** Esto es un criterio, no una historia de usuario.
 - **b)** El formato orientado a escenarios usa Dado, Cuando y Entonces.
 - **c)** Los formatos personalizados son válidos si están bien definidos y no son ambiguos.
-- **a)** Esto es un criterio, no una historia de usuario.
 
 Repasa: [Enfoques basados en la colaboración](/docs/istqb/m4-06-basados-en-la-colaboracion)
 
@@ -344,7 +344,7 @@ Derivación. Orden: primero positivos, después negativos. Un caso por caracter�
 
 - **a)** CP-2 y CP-3 describen la misma característica (CA2), y CA3 queda sin cubrir.
 - **c)** CP-4 prueba algo que la historia no pide: va más allá de ella.
-- **d)** Aplica el descuento al total con envío (900 × 0,9 = 810). Eso contradice CA1, que dice que el envío no se descuenta.
+- **d)** Aplica el descuento al total con envío (900 × 0.9 = 810). Eso contradice CA1, que dice que el envío no se descuenta.
 
 Repasa: [Enfoques basados en la colaboración](/docs/istqb/m4-06-basados-en-la-colaboracion)
 

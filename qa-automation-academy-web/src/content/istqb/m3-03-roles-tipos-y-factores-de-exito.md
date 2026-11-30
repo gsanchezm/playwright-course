@@ -35,7 +35,7 @@ Volvamos al cupón de bienvenida de la lección anterior. Una misma persona pued
 
 ## Tipos de revisión
 
-Hay muchos tipos de revisión, desde las informales hasta las formales (*formal review*). El nivel de formalidad depende de factores como:
+Hay muchos tipos de revisión, desde la más informal hasta la revisión formal (*formal review*). El nivel de formalidad depende de factores como:
 
 - el ciclo de vida de desarrollo de software (*software development lifecycle*) que sigue el equipo;
 - la madurez del proceso de desarrollo;

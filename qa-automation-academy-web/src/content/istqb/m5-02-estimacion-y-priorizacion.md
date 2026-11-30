@@ -90,7 +90,7 @@ Cuando los casos de prueba (*test cases*) y los procedimientos ya están especif
 | Estrategia | Ordena por | Quién fija la importancia |
 |------------|------------|---------------------------|
 | Basada en el riesgo (*risk-based prioritization*) | El resultado del análisis de riesgos: primero los casos que cubren los riesgos más importantes | El análisis de riesgos |
-| Basada en la cobertura (*coverage-based prioritization*) | La cobertura, por ejemplo de sentencias (*statement coverage*): primero los casos que más cubren. Variante: cobertura adicional (*additional coverage prioritization*) | La medición de la cobertura |
+| Basada en la cobertura (*coverage-based prioritization*) | La cobertura, por ejemplo la cobertura de sentencia (*statement coverage*): primero los casos que más cubren. Variante: cobertura adicional (*additional coverage prioritization*) | La medición de la cobertura |
 | Basada en los requisitos (*requirements-based prioritization*) | La prioridad (*priority*) de los requisitos trazados a los casos: primero los de los requisitos más importantes | Los interesados (*stakeholders*) |
 
 Lo ideal sería ejecutar los casos en el orden de su prioridad. Ya viste en el [principio 2](/docs/istqb/m1-03-siete-principios) que probarlo todo no es viable; priorizar es la forma de enfocar el esfuerzo. Pero el syllabus advierte que el orden por prioridad puede no funcionar cuando hay dependencias y recursos. Lo veremos al final de esta sección.

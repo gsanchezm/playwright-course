@@ -43,7 +43,7 @@ Las métricas de prueba (*test metrics*) se reúnen para tres cosas: mostrar el 
 | Defectos (*defects*) | Número y prioridades (*priority*) de los defectos encontrados y corregidos, densidad de defectos (*defect density*), porcentaje de detección de defectos (*defect detection percentage*) |
 | Riesgo | Nivel de riesgo (*risk level*) residual |
 | Cobertura (*coverage*) | Cobertura de requisitos y cobertura de código |
-| Coste | Coste de la prueba y coste de la calidad de la organización (*cost of quality*) |
+| Coste | Coste de la prueba y coste de la calidad (*cost of quality*) de la organización |
 
 > 🎯 **En el examen:** FL-5.3.1 es K1, así que te pedirán **recordar** las métricas. Agrúpalas por categoría: si la medida habla del avance, es de avance; si habla de defectos, es de defectos. Por ejemplo, el tiempo de respuesta es una métrica de calidad del producto, no de defectos.
 

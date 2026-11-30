@@ -71,7 +71,7 @@ Los resultados del análisis influyen en la **profundidad** (*thoroughness*) y e
 | Uso del análisis | Ejemplo con R1 a R3 |
 |------------------|---------------------|
 | Determinar el alcance de la prueba | R1 entra completo al alcance: el flujo de cobro se prueba de punta a punta. |
-| Determinar niveles de prueba (*test levels*) y proponer tipos de prueba (*test types*) | R1 pide probar el cobro a nivel de sistema (*system testing*) y, además, la integración con el proveedor de pagos (*integration testing*). |
+| Determinar niveles de prueba (*test levels*) y proponer tipos de prueba (*test types*) | R1 pide una prueba de sistema (*system testing*) del cobro y, además, una prueba de integración (*integration testing*) con el proveedor de pagos. |
 | Determinar las técnicas de prueba (*test techniques*) y la cobertura (*coverage*) que se debe lograr | R2 pide una técnica de tabla de decisión para combinar tipos de cupón y montos, con la cobertura que el equipo defina. |
 | Estimar el esfuerzo de prueba de cada tarea | Las tareas de prueba de R1 reciben más horas que las de R3. |
 | Priorizar la prueba para encontrar pronto los defectos (*defects*) críticos | El flujo de cobro se prueba primero, para detectar cuanto antes un cobro duplicado. |

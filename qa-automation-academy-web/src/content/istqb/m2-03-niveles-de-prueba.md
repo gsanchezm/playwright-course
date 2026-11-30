@@ -8,7 +8,7 @@ La prueba (*testing*) de una tienda en línea no se hace de golpe. Primero se re
 
 Cada nivel de prueba es una instancia del proceso de prueba (*test process*) aplicada al software en una fase concreta del desarrollo, desde componentes individuales hasta sistemas completos o, cuando aplica, sistemas de sistemas.
 
-Los niveles se relacionan con las demás actividades del ciclo de vida. En los modelos secuenciales, el criterio de salida (*exit criteria*) de un nivel suele formar parte del criterio de entrada (*entry criteria*) del siguiente. En algunos modelos iterativos esto puede no aplicar. Además, las actividades de desarrollo pueden abarcar varios niveles, y los niveles pueden solaparse en el tiempo.
+Los niveles se relacionan con las demás actividades del ciclo de vida. En los modelos secuenciales, los criterios de salida (*exit criteria*) de un nivel suelen formar parte de los criterios de entrada (*entry criteria*) del siguiente. En algunos modelos iterativos esto puede no aplicar. Además, las actividades de desarrollo pueden abarcar varios niveles, y los niveles pueden solaparse en el tiempo.
 
 > ⚠️ **Cuidado:** un nivel de prueba no es una fase del proyecto que se cierra para siempre. El syllabus dice que pueden solaparse en el tiempo, así que no los trates como una secuencia rígida.
 

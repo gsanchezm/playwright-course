@@ -8,7 +8,7 @@ Las reglas de negocio (descuentos, envíos, permisos) rara vez dependen de una s
 
 - Sirve para requisitos que especifican cómo **combinaciones** de condiciones producen resultados distintos. Es una forma eficaz de registrar lógica compleja, como las reglas de negocio.
 - Las **condiciones** y las **acciones** resultantes son las **filas** de la tabla. Cada **columna** es una regla de decisión: una combinación única de condiciones con sus acciones.
-- Notación: en las condiciones, **T** es que se cumple, **F** que no se cumple, **-** que es irrelevante para el resultado y **N/A** que la combinación es infactible. En las acciones, **X** es que la acción debe ocurrir y en blanco que no debe ocurrir.
+- Notación: en las condiciones, **T** es que se cumple, **F** que no se cumple, **-** que es irrelevante para el resultado y **N/A** que la condición es infactible para esa regla. En las acciones, **X** es que la acción debe ocurrir y en blanco que no debe ocurrir.
 - En una tabla de *entrada limitada* (*limited-entry*) todos los valores son booleanos. En una de *entrada extendida* (*extended-entry*) algunos valores pueden ser rangos, particiones o valores discretos.
 - La tabla completa tiene una columna por cada combinación. Se simplifica borrando las columnas infactibles, y se puede minimizar uniendo columnas en las que algunas condiciones no afectan el resultado. El algoritmo de minimización queda fuera del syllabus.
 - Los **elementos de cobertura** (*coverage items*) son las columnas con combinaciones factibles. La **cobertura** (*coverage*) es:
