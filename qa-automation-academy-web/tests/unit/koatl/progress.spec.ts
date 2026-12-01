@@ -120,7 +120,15 @@ test.describe("Progreso — lectura con un almacén falso", () => {
 
 test.describe("Progreso — acceso seguro a localStorage", () => {
   test("si la ventana entrega su almacén, se usa ese", () => {
-    const storage = { getItem: () => "guardado" } as unknown as Storage;
+    // Un Storage completo pero inerte: aquí solo importa que sea ESE objeto.
+    const storage: Storage = {
+      length: 0,
+      clear: () => {},
+      getItem: () => null,
+      key: () => null,
+      removeItem: () => {},
+      setItem: () => {},
+    };
 
     expect(safeLocalStorage({ localStorage: storage })).toBe(storage);
   });
