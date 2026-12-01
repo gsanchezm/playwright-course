@@ -1,0 +1,315 @@
+/*
+ * Koatl · página del cartucho (ruta /koatl/:cartridgeId).
+ *
+ * Se importa solo desde CartridgePage: Vite la publica como un CSS aparte que
+ * baja con la ruta, y el CSS global del sitio no crece. Los colores salen de
+ * los tokens koatl-* de tailwind.config.ts con theme().
+ *
+ * La página es una rejilla que ocupa la ventana entera, sin scroll:
+ *
+ *   bar    barra superior (volver al estante)
+ *   stage  el canvas del juego: se queda con el espacio que sobra
+ *   text   zona reservada para el texto pedagógico de las fases siguientes
+ *   move   pad táctil: zona de dirección
+ *   actions pad táctil: botones de acción
+ *
+ * Qué piezas hay y dónde van lo deciden media queries, sin JavaScript:
+ *
+ *   puntero fino (ratón)      bar / stage / text
+ *   táctil en vertical        bar / stage / text / move + actions
+ *   táctil en horizontal      bar / move + stage + actions (y text debajo si cabe)
+ *
+ * No se fuerza ninguna orientación: al girar el dispositivo cambia la rejilla.
+ * El juego calcula su escala sobre la caja "stage" que resulte (engine/integerScale.ts).
+ */
+
+.k-play {
+  /* --- Datos de la disposición --- */
+  --k-bar: 48px;
+  /*
+   * Alto mínimo de la zona de texto: cuatro líneas de 14 px con interlineado
+   * 1.5 (84 px) más 12 px de aire. Es lo que ocupa una afirmación de ~120
+   * caracteres, alargada un 30 % al traducirla, en un móvil de 393 px.
+   */
+  --k-text-zone-min: 96px;
+  /* Lado de un botón del pad: nunca menos de 56 px (el mínimo táctil es 48). */
+  --k-pad-key: clamp(56px, 18vw, 72px);
+  --k-pad-gap: 12px;
+  --k-pad-inset: 16px;
+  /* Franja del pad en vertical: el botón, su aire y la zona segura del móvil. */
+  --k-pad-row: calc(var(--k-pad-key) + 2 * var(--k-pad-inset) + env(safe-area-inset-bottom, 0px));
+  /* Alto de la ventana. dvh descuenta la barra del navegador móvil cuando se ve. */
+  --k-viewport: 100vh;
+  --k-bevel: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
+
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: var(--k-bar) minmax(0, 1fr);
+  grid-template-areas:
+    "bar"
+    "stage";
+  height: var(--k-viewport);
+  overflow: hidden;
+  background: theme(colors.koatl.black);
+  color: theme(colors.koatl.text);
+  font-family: theme(fontFamily.mono);
+}
+
+@supports (height: 100dvh) {
+  .k-play {
+    --k-viewport: 100dvh;
+  }
+}
+
+/* ============ Barra superior ============ */
+.k-play__bar {
+  grid-area: bar;
+  display: flex;
+  align-items: center;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+}
+
+.k-play__back {
+  font-size: 12px;
+  color: theme(colors.koatl.muted);
+  text-decoration: none;
+}
+
+.k-play__back:hover {
+  color: theme(colors.koatl.turquoise);
+}
+
+.k-play__back:focus-visible {
+  outline: 2px solid theme(colors.koatl.gold-light);
+  outline-offset: 4px;
+}
+
+/* ============ Escenario ============ */
+/* min-* en 0: la caja mide lo que le da la rejilla, no lo que mida el canvas. */
+.k-play__stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+}
+
+/*
+ * Contenedor que Phaser mide para escalar el canvas. Sin relleno ni borde:
+ * Phaser lee su caja completa, y cualquier píxel de más falsearía la escala.
+ */
+.k-play__canvas {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.k-play__canvas canvas {
+  display: block;
+}
+
+.k-play__status {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding-inline: 24px;
+  font-size: 12px;
+  text-align: center;
+  color: theme(colors.koatl.muted);
+}
+
+.k-play__status--error {
+  color: theme(colors.koatl.fail);
+}
+
+/* ============ Zona de texto pedagógico ============ */
+/* Hoy está vacía: solo reserva el sitio. Se muestra donde quepa (ver abajo). */
+.k-play__text {
+  grid-area: text;
+  display: none;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/*
+ * Cabe cuando hay sitio para la barra, la zona y el canvas a 2×:
+ * 48 + 96 + 360 = 504 px de alto. (Una media query no admite var().)
+ */
+@media (min-height: 504px) {
+  .k-play {
+    grid-template-rows: var(--k-bar) minmax(0, 1fr) var(--k-text-zone-min);
+    grid-template-areas:
+      "bar"
+      "stage"
+      "text";
+  }
+
+  .k-play__text {
+    display: block;
+  }
+}
+
+/* ============ Pad táctil ============ */
+/* Oculto por defecto: solo existe con puntero grueso (un dedo). */
+.k-pad__move,
+.k-pad__actions {
+  display: none;
+}
+
+/*
+ * Lo que hace que un dedo sea un mando y no un gesto del navegador:
+ *  - touch-action: none        ni scroll, ni zoom, ni doble toque;
+ *  - user-select: none         mantener el dedo no selecciona texto;
+ *  - -webkit-touch-callout     sin la burbuja de iOS al mantener pulsado;
+ *  - tap-highlight transparent sin el destello gris al tocar.
+ * El menú contextual de Android se cancela aparte, desde el evento (TouchPad.tsx).
+ */
+.k-pad__move,
+.k-pad__button {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  background: theme(colors.koatl.panel);
+  box-shadow: inset 0 0 0 1px theme(colors.koatl.turquoise / 45%);
+  clip-path: var(--k-bevel);
+}
+
+/* Zona de dirección: una sola pieza, dos mitades. Cada mitad es un botón de ancho. */
+.k-pad__move {
+  grid-area: move;
+  align-items: center;
+  justify-content: space-around;
+  width: calc(var(--k-pad-key) * 2);
+  height: var(--k-pad-key);
+}
+
+/* Flechas dibujadas: no son texto, así que no hay nada que traducir. */
+.k-pad__arrow {
+  width: 14px;
+  height: 18px;
+  background: theme(colors.koatl.muted);
+  pointer-events: none;
+}
+
+.k-pad__arrow--left {
+  clip-path: polygon(100% 0, 0 50%, 100% 100%);
+}
+
+.k-pad__arrow--right {
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+/* La mitad que se está pisando (TouchPad escribe data-direction por ref). */
+.k-pad__move[data-direction="left"] .k-pad__arrow--left,
+.k-pad__move[data-direction="right"] .k-pad__arrow--right {
+  background: theme(colors.koatl.gold-light);
+}
+
+.k-pad__actions {
+  grid-area: actions;
+  gap: var(--k-pad-gap);
+}
+
+.k-pad__button {
+  width: var(--k-pad-key);
+  height: var(--k-pad-key);
+  padding: 0;
+  border: none;
+  font-family: inherit;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: theme(colors.koatl.text);
+}
+
+.k-pad__button[data-pressed] {
+  background: theme(colors.koatl.jade);
+  color: theme(colors.koatl.gold-light);
+}
+
+@media (pointer: coarse) {
+  .k-pad__move,
+  .k-pad__actions {
+    display: flex;
+  }
+}
+
+/*
+ * Táctil en vertical: canvas arriba, pad abajo y, entre ambos, la zona de
+ * texto con todo lo que sobre. El canvas ocupa el ancho entero (16:9 → 56.25vw
+ * de alto), salvo en ventanas muy bajas, donde cede para que quepan zona y pad.
+ */
+@media (pointer: coarse) and (orientation: portrait) {
+  .k-play {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows:
+      var(--k-bar)
+      min(56.25vw, calc(var(--k-viewport) - var(--k-bar) - var(--k-text-zone-min) - var(--k-pad-row)))
+      minmax(var(--k-text-zone-min), 1fr)
+      var(--k-pad-row);
+    grid-template-areas:
+      "bar bar bar"
+      "stage stage stage"
+      "text text text"
+      "move . actions";
+  }
+
+  .k-play__text {
+    display: block;
+  }
+
+  .k-pad__move,
+  .k-pad__actions {
+    align-self: start;
+    margin-top: var(--k-pad-inset);
+  }
+
+  .k-pad__move {
+    margin-left: max(var(--k-pad-inset), env(safe-area-inset-left, 0px));
+  }
+
+  .k-pad__actions {
+    margin-right: max(var(--k-pad-inset), env(safe-area-inset-right, 0px));
+  }
+}
+
+/*
+ * Táctil en horizontal: el pad a los lados del canvas, abajo, donde caen los
+ * pulgares. Los botones de acción van en columna para robarle menos ancho al
+ * canvas. La zona de texto solo aparece si la altura da para ella (tabletas).
+ */
+@media (pointer: coarse) and (orientation: landscape) {
+  .k-play {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "bar bar bar"
+      "move stage actions";
+  }
+
+  .k-pad__move,
+  .k-pad__actions {
+    align-self: end;
+    margin-bottom: max(var(--k-pad-inset), env(safe-area-inset-bottom, 0px));
+  }
+
+  .k-pad__move {
+    margin-inline: max(var(--k-pad-inset), env(safe-area-inset-left, 0px)) var(--k-pad-gap);
+  }
+
+  .k-pad__actions {
+    flex-direction: column;
+    margin-inline: var(--k-pad-gap) max(var(--k-pad-inset), env(safe-area-inset-right, 0px));
+  }
+}
+
+@media (pointer: coarse) and (orientation: landscape) and (min-height: 504px) {
+  .k-play {
+    grid-template-areas:
+      "bar bar bar"
+      "move stage actions"
+      "move text actions";
+  }
+}

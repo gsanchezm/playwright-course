@@ -5,15 +5,22 @@ import {
   type Cartridge,
   type CartridgeId,
 } from "@/koatl/cartridges";
-import { DEFAULT_LANG, t } from "@/koatl/i18n";
+import { createEventBus, type KoatlEvents } from "@/koatl/engine/events";
+import { attachKeyboard, createActionState } from "@/koatl/engine/input";
+import { DEFAULT_LANG, t, type MessageKey } from "@/koatl/i18n";
 import {
   readProgress,
   safeLocalStorage,
   selectCartridgeProgress,
 } from "@/koatl/save/progress";
+import { createStateAttributes } from "@/koatl/ui/stateAttributes";
+import { TouchPad } from "@/koatl/ui/TouchPad";
+// Estilos de la página: Vite los saca a un CSS propio que solo baja con esta ruta.
+import "./cartridge.css";
 
 // Esta página no importa Phaser como valor. Cada cartucho (y con él el motor)
 // llega por import() dinámico, así el chunk de Phaser solo se descarga aquí.
+// engine/events.ts y engine/input.ts sí se importan: no tocan Phaser.
 type CartridgeLoader = () => Promise<{ default: Cartridge }>;
 
 const cartridgeLoaders: ReadonlyMap<CartridgeId, CartridgeLoader> = new Map<
@@ -23,10 +30,43 @@ const cartridgeLoaders: ReadonlyMap<CartridgeId, CartridgeLoader> = new Map<
 
 type LoadStatus = "loading" | "ready" | "error";
 
+type StatusNotice = {
+  readonly role: "status" | "alert";
+  readonly messageKey: MessageKey;
+  readonly className: string;
+};
+
+// Qué aviso se pinta sobre el escenario en cada estado de carga. "ready" no
+// tiene aviso: ya se ve el juego.
+const STATUS_NOTICES: ReadonlyMap<LoadStatus, StatusNotice> = new Map<
+  LoadStatus,
+  StatusNotice
+>([
+  [
+    "loading",
+    {
+      role: "status",
+      messageKey: "cartridge.loading",
+      className: "k-play__status",
+    },
+  ],
+  [
+    "error",
+    {
+      role: "alert",
+      messageKey: "cartridge.loadError",
+      className: "k-play__status k-play__status--error",
+    },
+  ],
+]);
+
 export default function CartridgePage() {
   const { cartridgeId } = useParams();
   const containerRef = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState<LoadStatus>("loading");
+  // Un estado de acciones por montaje de la página. Lo escriben el teclado y
+  // el pad táctil; lo lee el juego. Llega a todos por parámetro.
+  const [actions] = useState(createActionState);
 
   const meta = findCartridge(cartridgeId);
   const loader =
@@ -39,14 +79,22 @@ export default function CartridgePage() {
     if (!container || !loader) return;
 
     let cancelled = false;
-    let cartridge: Cartridge | null = null;
+    // Todo lo que se abre aquí se apunta para cerrarlo al desmontar.
+    const cleanups: (() => void)[] = [];
     setStatus("loading");
+
+    // Puente de estado: el juego publica por el bus y aquí se refleja en
+    // atributos data-* del contenedor. Va por ref directo al DOM, sin setState:
+    // el juego publica en cada cuadro y la página no debe renderizarse con él.
+    const events = createEventBus<KoatlEvents>();
+    const attributes = createStateAttributes(container);
+    cleanups.push(events.on("state", attributes.write), attributes.clear);
 
     loader()
       .then((module) => {
         // Si la página se desmontó a media descarga, no se crea ningún juego.
         if (cancelled) return;
-        cartridge = module.default;
+        const cartridge = module.default;
         // El cartucho recibe solo su porción del progreso guardado.
         cartridge.mount(container, {
           lang: DEFAULT_LANG,
@@ -54,7 +102,17 @@ export default function CartridgePage() {
             readProgress(safeLocalStorage(window)),
             cartridge.id,
           ),
+          actions,
+          events,
         });
+        // unmount() termina en game.destroy(true) y quita el canvas del DOM.
+        // El teclado es del juego solo mientras el juego está montado: al
+        // salir, las flechas y el espacio vuelven a ser de la página.
+        cleanups.push(
+          cartridge.unmount,
+          attachKeyboard(window, actions),
+          actions.releaseAll,
+        );
         setStatus("ready");
       })
       .catch((error: unknown) => {
@@ -64,48 +122,43 @@ export default function CartridgePage() {
 
     return () => {
       cancelled = true;
-      // unmount() termina en game.destroy(true) y quita el canvas del DOM.
-      cartridge?.unmount();
+      // En orden inverso al de apertura: lo último que se abrió se cierra primero.
+      cleanups.reverse().forEach((cleanup) => cleanup());
     };
-  }, [loader]);
+  }, [loader, actions]);
 
   // Id desconocido o cartucho bloqueado: de vuelta al estante.
   if (!meta || !loader) return <Navigate to="/koatl" replace />;
 
+  const notice = STATUS_NOTICES.get(status);
+
+  // La disposición (qué va arriba, abajo o a los lados, y si hay pad) la decide
+  // cartridge.css con media queries; aquí solo se declaran las piezas.
   return (
-    <div className="flex min-h-screen flex-col bg-koatl-black font-mono text-koatl-text">
-      <header className="flex h-12 shrink-0 items-center px-4">
-        <Link
-          to="/koatl"
-          className="text-xs text-koatl-muted hover:text-koatl-turquoise"
-        >
+    <div className="k-play">
+      <header className="k-play__bar">
+        <Link to="/koatl" className="k-play__back">
           <span aria-hidden="true">← </span>
           {t("cartridge.backToHub")}
         </Link>
       </header>
-      <main className="grid flex-1 place-items-center">
+      <main className="k-play__stage">
         <h1 className="sr-only">{t(meta.titleKey)}</h1>
-        {/* Caja 16:9 que cabe en el viewport; Scale.FIT ajusta el canvas a ella. */}
-        <div className="relative aspect-video w-[min(100vw,calc((100dvh_-_3rem)*16/9))]">
-          <div ref={containerRef} className="h-full w-full" />
-          {status === "loading" && (
-            <p
-              role="status"
-              className="absolute inset-0 grid place-items-center text-xs text-koatl-muted"
-            >
-              {t("cartridge.loading")}
-            </p>
-          )}
-          {status === "error" && (
-            <p
-              role="alert"
-              className="absolute inset-0 grid place-items-center px-6 text-center text-xs text-koatl-fail"
-            >
-              {t("cartridge.loadError")}
-            </p>
-          )}
-        </div>
+        {/* Phaser mide esta caja para escalar el canvas, y aquí se reflejan los data-*. */}
+        <div
+          ref={containerRef}
+          className="k-play__canvas"
+          data-testid="koatl-stage"
+        />
+        {notice && (
+          <p role={notice.role} className={notice.className}>
+            {t(notice.messageKey)}
+          </p>
+        )}
       </main>
+      {/* Reservada para el texto pedagógico (afirmaciones, guía) de las fases siguientes. */}
+      <div className="k-play__text" data-testid="koatl-text-zone" />
+      <TouchPad actions={actions} />
     </div>
   );
 }

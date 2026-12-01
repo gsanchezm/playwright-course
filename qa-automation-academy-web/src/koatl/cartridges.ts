@@ -1,6 +1,8 @@
 // Registro de cartuchos y contrato que cumple cada juego.
 // Este archivo NO importa Phaser: lo usan el hub y CartridgePage, que deben
 // quedar fuera del chunk del motor.
+import type { EventSink, KoatlEvents } from "@/koatl/engine/events";
+import type { ActionState } from "@/koatl/engine/input";
 import type { Lang, MessageKey } from "@/koatl/i18n";
 import type { CartridgeProgress } from "@/koatl/save/progress";
 
@@ -48,13 +50,21 @@ export function findCartridge(id: string | undefined): CartridgeMeta | undefined
   return cartridges.find((cartridge) => cartridge.id === id);
 }
 
+/** Todo lo que un juego recibe de fuera. No hay globales: llega por aquí. */
 export type CartridgeContext = {
   readonly lang: Lang;
   /** La porción de progreso de este cartucho, tal como está guardada. */
   readonly progress: CartridgeProgress;
+  /** Acciones del jugador (teclado y pad táctil ya combinados). */
+  readonly actions: ActionState;
+  /** Por aquí el juego cuenta lo que pasa; no toca el DOM ni el almacenamiento. */
+  readonly events: EventSink<KoatlEvents>;
 };
 
-/** Contrato de cartucho: lo exporta por default cada cartridges/<id>/index.ts. */
+/**
+ * Contrato de cartucho: lo exporta por default cada cartridges/<id>/index.ts.
+ * No se escribe a mano: lo construye defineCartridge() (engine/defineCartridge.ts).
+ */
 export type Cartridge = {
   readonly id: CartridgeId;
   /** Crea el juego dentro de `container`. */

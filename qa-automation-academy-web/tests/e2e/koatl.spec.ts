@@ -1,4 +1,9 @@
 import { test, expect, type Locator, type Page } from "@playwright/test";
+// Los tests leen los MISMOS datos de ajuste que el juego (son archivos de solo
+// datos, sin Phaser): si mañana el enfriamiento pasa de 350 a 500 ms, el test
+// sigue comparando contra el valor real y no contra una copia desactualizada.
+import { HERO_TUNING } from "../../src/koatl/cartridges/fundamentos/config";
+import { TEST_ROOM } from "../../src/koatl/cartridges/fundamentos/rooms/testRoom";
 
 // Koatl es la capa gamificada de la academia: un hub con estante de cartuchos
 // (/koatl) y un juego por cartucho (/koatl/:id).
@@ -72,6 +77,237 @@ function seedProgress(page: Page, progress: SavedProgress): Promise<void> {
 const shelfOf = (page: Page) => page.getByRole("list", { name: "Estante" });
 const cardOf = (page: Page, name: string) =>
   shelfOf(page).getByRole("listitem").filter({ hasText: name });
+
+// ---------------------------------------------------------------------------
+// Puente de estado del cartucho
+//
+// Playwright no ve dentro de un <canvas>: para él es una imagen. Por eso el
+// juego publica su estado en atributos data-* del contenedor del canvas:
+//   data-game              running | paused
+//   data-hero-state        idle | run | jump | fall | attack
+//   data-hero-state-since  instante del RELOJ DEL JUEGO (ms) en que entró al estado
+//   data-hero-x / -y       posición redondeada (centro y pies), en píxeles lógicos
+//   data-camera-x          desplazamiento de la cámara, en píxeles lógicos
+// Los tests leen esos atributos; nunca miran píxeles ni esperan "un ratito".
+// ---------------------------------------------------------------------------
+
+const stageOf = (page: Page) => page.getByTestId("koatl-stage");
+
+/** Abre el cartucho y espera a que el héroe esté de pie en la sala. */
+async function openCartridge(page: Page): Promise<void> {
+  await page.goto("/koatl/fundamentos");
+  await expect(stageOf(page)).toHaveAttribute("data-hero-state", "idle");
+}
+
+/** Lee un atributo numérico del puente. */
+async function stageNumber(page: Page, attribute: string): Promise<number> {
+  return Number(await stageOf(page).getAttribute(attribute));
+}
+
+type HeroSample = {
+  state: string;
+  since: number;
+  x: number;
+  y: number;
+  cameraX: number;
+};
+type KeyLogEntry = { code: string; prevented: boolean };
+
+declare global {
+  interface Window {
+    koatlHeroSamples?: HeroSample[];
+    koatlWrites?: string[];
+    koatlKeyLog?: KeyLogEntry[];
+  }
+}
+
+/**
+ * Graba el estado del héroe cada vez que cambia. Hace falta porque algunos
+ * estados duran muy poco ("attack" vive 120 ms): consultando desde el test se
+ * escaparían entre una consulta y la siguiente. Un MutationObserver corre
+ * DENTRO de la página y no se pierde ninguno.
+ *
+ * Devuelve una función que trae lo grabado hasta ese momento.
+ */
+async function recordHero(page: Page): Promise<() => Promise<HeroSample[]>> {
+  await stageOf(page).evaluate((stage) => {
+    const read = (): HeroSample => ({
+      state: stage.dataset.heroState ?? "",
+      since: Number(stage.dataset.heroStateSince),
+      x: Number(stage.dataset.heroX),
+      y: Number(stage.dataset.heroY),
+      cameraX: Number(stage.dataset.cameraX),
+    });
+    const samples = [read()];
+    window.koatlHeroSamples = samples;
+    new MutationObserver(() => samples.push(read())).observe(stage, {
+      attributes: true,
+    });
+  });
+  return () => page.evaluate(() => window.koatlHeroSamples ?? []);
+}
+
+/** De todas las muestras, solo las entradas a un estado nuevo. */
+function stateChanges(samples: HeroSample[]): HeroSample[] {
+  return samples.filter(
+    (sample, index) => index === 0 || sample.since !== samples[index - 1].since,
+  );
+}
+
+const statesOf = (samples: HeroSample[]) =>
+  stateChanges(samples).map((sample) => sample.state);
+
+/** Un salto completo, visto desde el puente. */
+const FULL_JUMP = ["idle", "jump", "fall", "idle"];
+
+/**
+ * Machaca el ataque mucho más rápido que el enfriamiento y comprueba que el
+ * juego lo respeta. La comparación es en TIEMPO DE JUEGO (data-hero-state-since),
+ * no en tiempo real: da igual si la máquina va lenta o si el test se pausa.
+ */
+async function expectCooldownRespected(
+  page: Page,
+  attackOnce: () => Promise<void>,
+): Promise<void> {
+  const samples = await recordHero(page);
+  const attackStarts = async () =>
+    stateChanges(await samples()).filter((entry) => entry.state === "attack");
+
+  // expect.poll repite la función hasta que la aserción se cumple. Aquí cada
+  // intento, además de leer, pulsa el ataque: varias pulsaciones por cada
+  // ataque que el enfriamiento deja pasar.
+  let presses = 0;
+  await expect
+    .poll(
+      async () => {
+        await attackOnce();
+        presses += 1;
+        return (await attackStarts()).length;
+      },
+      { intervals: [20], timeout: 15_000 },
+    )
+    .toBeGreaterThanOrEqual(3);
+
+  const entries = stateChanges(await samples());
+  const attacks = entries.filter((entry) => entry.state === "attack");
+  // Control: si cada pulsación hubiera atacado, el test no probaría nada.
+  expect(presses, "el enfriamiento debe descartar pulsaciones").toBeGreaterThan(
+    attacks.length,
+  );
+
+  // Entre el inicio de un ataque y el del siguiente pasa, como mínimo, el
+  // enfriamiento. Sin tolerancias: el juego decide con este mismo reloj.
+  const gaps = attacks
+    .slice(1)
+    .map((attack, index) => attack.since - attacks[index].since);
+  for (const gap of gaps) {
+    expect(gap).toBeGreaterThanOrEqual(HERO_TUNING.attackCooldownMs);
+  }
+
+  // Y el haz dura lo que dicen los datos: el estado siguiente a cada ataque
+  // empieza, como pronto, al acabar el haz (y antes de que venza el enfriamiento).
+  const beamTimes = entries.flatMap((entry, index) => {
+    const next = entries[index + 1];
+    return entry.state === "attack" && next ? [next.since - entry.since] : [];
+  });
+  expect(beamTimes.length).toBeGreaterThan(0);
+  for (const beamTime of beamTimes) {
+    expect(beamTime).toBeGreaterThanOrEqual(HERO_TUNING.beamDurationMs);
+    expect(beamTime).toBeLessThan(HERO_TUNING.attackCooldownMs);
+  }
+
+  await expect(stageOf(page)).toHaveAttribute("data-hero-state", "idle");
+}
+
+/**
+ * Anota cada keydown y si alguien canceló su acción por defecto.
+ *
+ * El dato se lee con setTimeout, cuando el evento YA terminó de recorrer todos
+ * los listeners: leerlo dentro del listener solo vería lo que hicieron los
+ * registrados antes que este, y el orden de registro no debe decidir el test.
+ */
+async function logKeydowns(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const log: KeyLogEntry[] = [];
+    window.koatlKeyLog = log;
+    window.addEventListener("keydown", (event) => {
+      setTimeout(() =>
+        log.push({ code: event.code, prevented: event.defaultPrevented }),
+      );
+    });
+  });
+}
+
+const keyLog = (page: Page) => page.evaluate(() => window.koatlKeyLog ?? []);
+
+type Point = { x: number; y: number };
+
+/** Un punto dentro de un elemento: (0.5, 0.5) es el centro. */
+async function pointIn(
+  locator: Locator,
+  xRatio = 0.5,
+  yRatio = 0.5,
+): Promise<Point> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("El elemento no está en pantalla");
+  return { x: box.x + box.width * xRatio, y: box.y + box.height * yRatio };
+}
+
+/**
+ * Dedos de verdad sobre la pantalla.
+ *
+ * page.touchscreen solo sabe dar un toque corto con un dedo. Para mantener
+ * pulsado, deslizar y usar dos dedos a la vez hay que hablarle a Chromium por
+ * su protocolo de depuración (CDP), con Input.dispatchTouchEvent. De ahí el
+ * navegador genera eventos de puntero reales (isTrusted, un pointerId por dedo).
+ *
+ * La lista de dedos que recibe no significa lo mismo en cada tipo de evento:
+ *   touchStart / touchMove → TODOS los dedos que hay en pantalla en ese momento;
+ *   touchEnd               → solo los dedos que se LEVANTAN.
+ * Confundirlo levanta el dedo equivocado, y el test seguiría en verde si no
+ * comprobara qué pasa con el otro.
+ *
+ * Solo funciona en Chromium: lo que estos tests no pueden decir de Safari en
+ * un iPhone hay que probarlo a mano.
+ */
+async function createFingers(page: Page) {
+  type Finger = Point & { id: number };
+  const cdp = await page.context().newCDPSession(page);
+  let touching: Finger[] = [];
+  const send = (
+    type: "touchStart" | "touchMove" | "touchEnd",
+    touchPoints: Finger[],
+  ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
+
+  const down = async (id: number, point: Point): Promise<void> => {
+    touching = [...touching, { id, ...point }];
+    await send("touchStart", touching);
+  };
+  const move = async (id: number, point: Point): Promise<void> => {
+    touching = touching.map((finger) =>
+      finger.id === id ? { id, ...point } : finger,
+    );
+    await send("touchMove", touching);
+  };
+  const up = async (id: number): Promise<void> => {
+    const lifted = touching.filter((finger) => finger.id === id);
+    touching = touching.filter((finger) => finger.id !== id);
+    await send("touchEnd", lifted);
+  };
+  const tap = async (id: number, point: Point): Promise<void> => {
+    await down(id, point);
+    await up(id);
+  };
+
+  return { down, move, up, tap };
+}
+
+// El pad se localiza como lo haría un lector de pantalla: por rol y nombre.
+const moveZoneOf = (page: Page) => page.getByRole("group", { name: /Moverse/ });
+const jumpButtonOf = (page: Page) =>
+  page.getByRole("button", { name: "Saltar", exact: true });
+const attackButtonOf = (page: Page) =>
+  page.getByRole("button", { name: "Atacar", exact: true });
 
 test.describe("Koatl — hub", () => {
   test("muestra cabecera, introducción y una tarjeta por cartucho", async ({
@@ -689,6 +925,9 @@ test.describe("Koatl — cartucho", () => {
 
     // Ida: del estante al cartucho.
     await page.goto("/koatl");
+    // La navegación entre el hub y el cartucho es del lado del cliente: la
+    // página no se recarga, así que este registro de teclas vive todo el test.
+    await logKeydowns(page);
     await fundamentos.click();
     await expect(page).toHaveURL(/\/koatl\/fundamentos$/);
     await expect(canvas).toBeVisible();
@@ -697,10 +936,24 @@ test.describe("Koatl — cartucho", () => {
     await expect(canvas).toHaveAttribute("width", "320");
     await expect(canvas).toHaveAttribute("height", "180");
 
+    // Con el juego montado, Espacio es "saltar": el juego cancela el scroll.
+    await expect(stageOf(page)).toHaveAttribute("data-hero-state", "idle");
+    await page.keyboard.press("Space");
+    await expect
+      .poll(() => keyLog(page))
+      .toEqual([{ code: "Space", prevented: true }]);
+
     // Vuelta: al salir, el juego se destruye y su canvas desaparece.
     await page.goBack();
     await expect(page).toHaveURL(/\/koatl$/);
     await expect(canvas).toHaveCount(0);
+    // Y el teclado vuelve a ser de la página: si el cartucho dejara su
+    // listener colgado, Espacio seguiría cancelado aquí, en el estante.
+    await page.keyboard.press("Space");
+    await expect.poll(() => keyLog(page)).toEqual([
+      { code: "Space", prevented: true },
+      { code: "Space", prevented: false },
+    ]);
 
     // Segunda ida: se monta un juego nuevo, no se acumula con el anterior.
     await fundamentos.click();
@@ -709,5 +962,516 @@ test.describe("Koatl — cartucho", () => {
     await expect(canvas).toHaveCount(1);
 
     expect(errors).toEqual([]);
+  });
+});
+
+test.describe("Koatl — movimiento con teclado", () => {
+  test("mantener una dirección mueve al héroe y soltarla lo detiene", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const startX = await stageNumber(page, "data-hero-x");
+    expect(startX).toBe(TEST_ROOM.spawn.x);
+
+    // keyboard.down mantiene la tecla hasta el keyboard.up: es "dejarla pulsada".
+    await page.keyboard.down("ArrowRight");
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    // expect.poll vuelve a leer hasta que se cumple: no hace falta saber cuánto
+    // tarda el héroe, solo que acaba avanzando más que su propio ancho.
+    await expect
+      .poll(() => stageNumber(page, "data-hero-x"))
+      .toBeGreaterThan(startX + HERO_TUNING.width);
+    await page.keyboard.up("ArrowRight");
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+
+    // WASD son alias de las flechas: A camina hacia la izquierda.
+    const farX = await stageNumber(page, "data-hero-x");
+    await page.keyboard.down("KeyA");
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    await expect.poll(() => stageNumber(page, "data-hero-x")).toBeLessThan(farX);
+    await page.keyboard.up("KeyA");
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("saltar pasa por jump y fall, y vuelve a idle al caer", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const samples = await recordHero(page);
+    const floorY = await stageNumber(page, "data-hero-y");
+
+    await page.keyboard.down("Space");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+    await page.keyboard.up("Space");
+
+    // En pantalla la Y crece hacia abajo: saltar es que la Y baje de valor.
+    const heights = (await samples()).map((sample) => floorY - sample.y);
+    expect(Math.max(...heights)).toBeGreaterThan(HERO_TUNING.height);
+    expect(heights.at(-1)).toBe(0);
+  });
+
+  test("soltar pronto el salto lo acorta", async ({ page }) => {
+    await openCartridge(page);
+    const samples = await recordHero(page);
+    const floorY = await stageNumber(page, "data-hero-y");
+    const highestSoFar = async () =>
+      Math.max(...(await samples()).map((sample) => floorY - sample.y));
+
+    // keyboard.press pulsa y suelta en el acto: un toque.
+    await page.keyboard.press("Space");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+    const hop = await highestSoFar();
+
+    // Mismo salto, pero con la tecla mantenida hasta volver al suelo.
+    await page.keyboard.down("Space");
+    await expect
+      .poll(async () => statesOf(await samples()))
+      .toEqual([...FULL_JUMP, ...FULL_JUMP.slice(1)]);
+    await page.keyboard.up("Space");
+
+    expect(hop).toBeGreaterThan(0);
+    expect(await highestSoFar()).toBeGreaterThan(hop * 2);
+  });
+
+  test("atacar pasa por attack y respeta el enfriamiento", async ({ page }) => {
+    await openCartridge(page);
+    await expectCooldownRespected(page, () => page.keyboard.press("KeyJ"));
+  });
+
+  test("perder el foco suelta las acciones y pausa el juego", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    await expect(stage).toHaveAttribute("data-game", "running");
+
+    await page.keyboard.down("ArrowRight");
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+
+    // Playwright emula el foco: su ventana nunca lo pierde de verdad, aunque
+    // haya otra encima. El cambio de ventana se simula con el evento que
+    // dispararía el navegador.
+    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+    await expect(stage).toHaveAttribute("data-game", "paused");
+    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(stage).toHaveAttribute("data-game", "running");
+
+    // La tecla sigue "pulsada" (nunca hubo keyup), pero la acción se soltó.
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+
+    // "Está en idle" no basta: también lo estaría un instante antes de echar
+    // a correr. Hace falta que pase tiempo DE JUEGO y ver que no se movió. Un
+    // salto en el sitio sirve de reloj: dura lo que dura, sin esperas fijas.
+    const samples = await recordHero(page);
+    await page.keyboard.press("Space");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+    await page.keyboard.up("ArrowRight");
+
+    const positions = new Set((await samples()).map((sample) => sample.x));
+    expect(positions.size, "el héroe no debe moverse en horizontal").toBe(1);
+  });
+
+  test("con el foco en un enlace, las teclas son del enlace y no del juego", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const back = page.getByRole("link", { name: "Volver al estante" });
+    const samples = await recordHero(page);
+
+    // Con el foco en un control interactivo, el juego no escucha: ni ataca...
+    await back.focus();
+    await page.keyboard.press("KeyJ");
+    // ...ni camina, aunque la tecla siga pulsada después de quitar el foco.
+    await page.keyboard.down("ArrowRight");
+    await back.blur();
+
+    // Otra vez el salto en el sitio como reloj del juego.
+    await page.keyboard.press("Space");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+    await page.keyboard.up("ArrowRight");
+    const positions = new Set((await samples()).map((sample) => sample.x));
+    expect(positions.size, "el héroe no debe moverse en horizontal").toBe(1);
+
+    // Y Enter sigue haciendo lo suyo: activar el enlace.
+    await back.focus();
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/koatl$/);
+  });
+
+  test("soltar una tecla suelta la acción aunque el foco haya cambiado de sitio", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+
+    await page.keyboard.down("ArrowRight");
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+
+    // Con la tecla todavía abajo, el foco se va a un enlace (un Tab, un clic).
+    await page.getByRole("link", { name: "Volver al estante" }).focus();
+    await page.keyboard.up("ArrowRight");
+
+    // Pulsar con el foco en un enlace se ignora; SOLTAR, nunca. Si el juego
+    // ignorara también este keyup, el héroe se quedaría corriendo para siempre.
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("las teclas del juego no desplazan la página; las demás siguen libres", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    await logKeydowns(page);
+
+    await page.keyboard.down("Space");
+    // Un segundo down sin soltar es la autorrepetición de una tecla mantenida
+    // (event.repeat): también hay que cancelarla, o la página haría scroll.
+    await page.keyboard.down("Space");
+    await page.keyboard.up("Space");
+    await page.keyboard.press("ArrowUp");
+    // Sin acción asignada: el juego no la toca.
+    await page.keyboard.press("KeyQ");
+    // Con Ctrl es un atajo del navegador (aquí, seleccionar todo), no "izquierda".
+    await page.keyboard.press("Control+KeyA");
+    // Con el foco en un enlace, la tecla es del enlace.
+    await page.getByRole("link", { name: "Volver al estante" }).focus();
+    await page.keyboard.press("ArrowRight");
+
+    await expect.poll(() => keyLog(page)).toEqual([
+      { code: "Space", prevented: true },
+      { code: "Space", prevented: true },
+      { code: "ArrowUp", prevented: true },
+      { code: "KeyQ", prevented: false },
+      { code: "ControlLeft", prevented: false },
+      { code: "KeyA", prevented: false },
+      { code: "ArrowRight", prevented: false },
+    ]);
+  });
+
+  test("el puente solo escribe un atributo cuando su valor cambia", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const samples = await recordHero(page);
+    // Un MutationObserver ve CADA escritura de un atributo, también las que
+    // repiten el valor que ya tenía. Si el juego reescribiera todo en cada
+    // cuadro, data-hero-x aparecería aquí decenas de veces.
+    await stageOf(page).evaluate((stage) => {
+      const writes: string[] = [];
+      window.koatlWrites = writes;
+      new MutationObserver((records) => {
+        writes.push(...records.map((record) => record.attributeName ?? ""));
+      }).observe(stage, { attributes: true });
+    });
+
+    // Salto en el sitio: la Y cambia en muchos cuadros; la X, en ninguno.
+    await page.keyboard.down("Space");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+    await page.keyboard.up("Space");
+
+    const writes = await page.evaluate(() => window.koatlWrites ?? []);
+    const timesWritten = (attribute: string) =>
+      writes.filter((name) => name === attribute).length;
+    expect(timesWritten("data-hero-y")).toBeGreaterThan(5);
+    expect(timesWritten("data-hero-x")).toBe(0);
+    // Tres cambios de estado: jump, fall, idle.
+    expect(timesWritten("data-hero-state")).toBe(3);
+    expect(timesWritten("data-hero-state-since")).toBe(3);
+  });
+
+  test("la cámara sigue al héroe y se detiene en los bordes de la sala", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const samples = await recordHero(page);
+    const screenWidth = Number(
+      await page.locator("canvas").getAttribute("width"),
+    );
+    const cameraLimit = TEST_ROOM.width - screenWidth;
+    const rightWall = TEST_ROOM.width - HERO_TUNING.width / 2;
+
+    // Al empezar, el héroe está cerca de la pared izquierda. La cámara querría
+    // centrarlo, pero no puede enseñar nada de fuera de la sala.
+    expect(await stageNumber(page, "data-camera-x")).toBe(0);
+
+    // Cruzar la sala entera lleva unos segundos: se amplía el plazo del poll.
+    await page.keyboard.down("ArrowRight");
+    await expect
+      .poll(() => stageNumber(page, "data-hero-x"), { timeout: 20_000 })
+      .toBe(rightWall);
+    await page.keyboard.up("ArrowRight");
+    expect(await stageNumber(page, "data-camera-x")).toBe(cameraLimit);
+
+    // Por el camino, lejos de los bordes, la cámara lleva al héroe en el
+    // centro. Posición y cámara se publican redondeadas: 1 px de margen.
+    const centred = (await samples()).filter(
+      (sample) => sample.cameraX > 0 && sample.cameraX < cameraLimit,
+    );
+    expect(centred.length).toBeGreaterThan(0);
+    for (const sample of centred) {
+      const offCentre = sample.x - sample.cameraX - screenWidth / 2;
+      expect(Math.abs(offCentre)).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
+test.describe("Koatl — escala y disposición", () => {
+  // Alto mínimo que la página reserva para el texto pedagógico (cartridge.css).
+  const TEXT_ZONE_MIN = 96;
+  const textZoneOf = (page: Page) => page.getByTestId("koatl-text-zone");
+
+  /** Escala real del canvas: píxeles de pantalla por cada píxel lógico. */
+  const canvasScale = (page: Page) =>
+    page
+      .locator("canvas")
+      .evaluate(
+        (canvas: HTMLCanvasElement) =>
+          canvas.getBoundingClientRect().width / canvas.width,
+      );
+
+  /** Caja de un elemento, con sus bordes derecho e inferior ya calculados. */
+  async function boxOf(locator: Locator) {
+    const box = await locator.boundingBox();
+    if (!box) throw new Error("El elemento no está en pantalla");
+    return { ...box, right: box.x + box.width, bottom: box.y + box.height };
+  }
+
+  test("escritorio: escala entera si cabe 2× o más; si no, ajuste a la caja", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "La escala entera se prueba con ventanas de escritorio");
+    // La escala se calcula sobre el espacio que deja la disposición (barra
+    // superior y zona de texto) y se recalcula al cambiar el tamaño.
+    const VIEWPORTS = [
+      { width: 1440, height: 900, scale: 4 },
+      { width: 1366, height: 768, scale: 3 },
+      { width: 1024, height: 600, scale: 2 },
+      // Aquí no cabe ni 2× ni la zona de texto: el canvas llena el ancho.
+      { width: 600, height: 400, scale: 600 / 320 },
+    ];
+
+    await openCartridge(page);
+    for (const viewport of VIEWPORTS) {
+      await page.setViewportSize(viewport);
+      await expect
+        .poll(() => canvasScale(page), `${viewport.width}×${viewport.height}`)
+        .toBe(viewport.scale);
+    }
+  });
+
+  test("escritorio: la zona de texto queda reservada bajo el canvas y no hay pad", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "En móvil la disposición es otra (ver el test siguiente)");
+    await openCartridge(page);
+
+    const canvas = await boxOf(page.locator("canvas"));
+    const zone = await boxOf(textZoneOf(page));
+    expect(zone.height).toBeGreaterThanOrEqual(TEXT_ZONE_MIN);
+    expect(zone.y).toBeGreaterThanOrEqual(canvas.bottom);
+    // Todo cabe en la ventana: la página del juego no tiene scroll.
+    expect(zone.bottom).toBeLessThanOrEqual(page.viewportSize()!.height);
+
+    // El pad depende de (pointer: coarse): con ratón no se pinta.
+    await expect(jumpButtonOf(page)).toBeHidden();
+    await expect(moveZoneOf(page)).toBeHidden();
+  });
+
+  test("móvil: la disposición sigue a la orientación, sin forzar ninguna", async ({
+    page,
+    isMobile,
+  }, testInfo) => {
+    test.skip(!isMobile, "El pad solo existe con puntero grueso");
+    await openCartridge(page);
+    const canvas = page.locator("canvas");
+
+    // --- Vertical: canvas arriba, zona de texto en medio, pad abajo.
+    await page.setViewportSize({ width: 393, height: 851 });
+    await expect.poll(() => canvasScale(page)).toBeCloseTo(393 / 320, 3);
+    const portrait = {
+      canvas: await boxOf(canvas),
+      zone: await boxOf(textZoneOf(page)),
+      move: await boxOf(moveZoneOf(page)),
+      jump: await boxOf(jumpButtonOf(page)),
+      attack: await boxOf(attackButtonOf(page)),
+    };
+    expect(portrait.zone.y).toBeGreaterThanOrEqual(portrait.canvas.bottom);
+    expect(portrait.zone.height).toBeGreaterThanOrEqual(TEXT_ZONE_MIN);
+    for (const control of [portrait.move, portrait.jump, portrait.attack]) {
+      expect(control.y).toBeGreaterThanOrEqual(portrait.zone.bottom);
+      expect(control.bottom).toBeLessThanOrEqual(851);
+    }
+    await testInfo.attach("pad-vertical-393x851", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+
+    // --- Horizontal: pad a los lados del canvas. En 393 px de alto no cabe
+    // la zona de texto, así que el canvas se queda con toda la altura.
+    await page.setViewportSize({ width: 851, height: 393 });
+    await expect(textZoneOf(page)).toBeHidden();
+    await expect
+      .poll(async () => {
+        const stage = await boxOf(stageOf(page));
+        const fitted = await boxOf(canvas);
+        // El canvas llena su caja al menos en un eje (Scale.FIT).
+        return (
+          Math.abs(fitted.width - stage.width) < 1 ||
+          Math.abs(fitted.height - stage.height) < 1
+        );
+      })
+      .toBe(true);
+    const landscape = {
+      canvas: await boxOf(canvas),
+      move: await boxOf(moveZoneOf(page)),
+      jump: await boxOf(jumpButtonOf(page)),
+      attack: await boxOf(attackButtonOf(page)),
+    };
+    expect(landscape.move.right).toBeLessThanOrEqual(landscape.canvas.x);
+    expect(landscape.jump.x).toBeGreaterThanOrEqual(landscape.canvas.right);
+    expect(landscape.attack.x).toBeGreaterThanOrEqual(landscape.canvas.right);
+    await testInfo.attach("pad-horizontal-851x393", {
+      body: await page.screenshot(),
+      contentType: "image/png",
+    });
+
+    // En ninguna de las dos orientaciones aparece scroll.
+    const overflow = await page.evaluate(() => ({
+      x: document.documentElement.scrollWidth - window.innerWidth,
+      y: document.documentElement.scrollHeight - window.innerHeight,
+    }));
+    expect(overflow).toEqual({ x: 0, y: 0 });
+  });
+});
+
+test.describe("Koatl — pad táctil", () => {
+  // Todo este bloque necesita un dispositivo táctil: es el proyecto mobile-chrome.
+  test.skip(({ isMobile }) => !isMobile, "El pad solo existe con puntero grueso");
+
+  test("mantener un lado de la zona de dirección mueve al héroe", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const fingers = await createFingers(page);
+    const startX = await stageNumber(page, "data-hero-x");
+
+    // Un dedo en la mitad derecha de la zona.
+    await fingers.down(0, await pointIn(moveZoneOf(page), 0.8));
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    await expect
+      .poll(() => stageNumber(page, "data-hero-x"))
+      .toBeGreaterThan(startX + HERO_TUNING.width);
+
+    await fingers.up(0);
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("deslizar de ← a → sin levantar el dedo cambia de dirección", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const fingers = await createFingers(page);
+    const startX = await stageNumber(page, "data-hero-x");
+
+    // El dedo baja en la mitad izquierda: el héroe camina a la izquierda.
+    await fingers.down(0, await pointIn(moveZoneOf(page), 0.2));
+    await expect.poll(() => stageNumber(page, "data-hero-x")).toBeLessThan(startX);
+
+    // Sin levantarlo, se desliza a la mitad derecha: ahora camina a la derecha.
+    // La dirección sale de dónde está el dedo respecto al centro de la zona.
+    await fingers.move(0, await pointIn(moveZoneOf(page), 0.8));
+    await expect.poll(() => stageNumber(page, "data-hero-x")).toBeGreaterThan(startX);
+
+    await fingers.up(0);
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("moverse y saltar a la vez, con dos dedos", async ({ page }) => {
+    await openCartridge(page);
+    const fingers = await createFingers(page);
+    const samples = await recordHero(page);
+
+    // Dedo 0: mantiene la derecha.
+    await fingers.down(0, await pointIn(moveZoneOf(page), 0.8));
+    await expect(stageOf(page)).toHaveAttribute("data-hero-state", "run");
+    // Dedo 1: toca saltar y se levanta enseguida. El dedo 0 no se ha movido.
+    await fingers.tap(1, await pointIn(jumpButtonOf(page)));
+    // Cada dedo es independiente: levantar el del salto no suelta la dirección.
+    // Por eso, al caer, el héroe sigue en "run" y no en "idle".
+    await expect
+      .poll(async () => statesOf(await samples()))
+      .toEqual(["idle", "run", "jump", "fall", "run"]);
+    await fingers.up(0);
+    await expect(stageOf(page)).toHaveAttribute("data-hero-state", "idle");
+
+    // Las dos cosas a la vez: mientras estuvo en el aire, siguió avanzando.
+    const airborne = (await samples()).filter((sample) =>
+      ["jump", "fall"].includes(sample.state),
+    );
+    expect(airborne.at(-1)!.x).toBeGreaterThan(airborne[0].x);
+  });
+
+  test("atacar con el pad respeta el enfriamiento", async ({ page }) => {
+    await openCartridge(page);
+    const fingers = await createFingers(page);
+    const attackPoint = await pointIn(attackButtonOf(page));
+
+    await expectCooldownRespected(page, () => fingers.tap(0, attackPoint));
+  });
+
+  test("controles de 48 px o más, sin selección, menú ni gestos del navegador", async ({
+    page,
+  }) => {
+    const MIN_TOUCH_TARGET = 48; // px
+    await openCartridge(page);
+
+    // La zona de dirección son dos mitades: cada una debe ser un blanco cómodo.
+    const zone = await moveZoneOf(page).boundingBox();
+    expect(zone!.width / 2).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+    expect(zone!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+
+    for (const button of [jumpButtonOf(page), attackButtonOf(page)]) {
+      const box = await button.boundingBox();
+      expect(box!.width).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+      expect(box!.height).toBeGreaterThanOrEqual(MIN_TOUCH_TARGET);
+    }
+
+    for (const control of [
+      moveZoneOf(page),
+      jumpButtonOf(page),
+      attackButtonOf(page),
+    ]) {
+      // touch-action: none → el navegador no convierte el toque en scroll ni zoom.
+      // user-select: none → mantener el dedo no selecciona texto.
+      const style = await control.evaluate((element) => {
+        const computed = getComputedStyle(element);
+        return {
+          touchAction: computed.touchAction,
+          userSelect: computed.userSelect,
+        };
+      });
+      expect(style).toEqual({ touchAction: "none", userSelect: "none" });
+
+      // En Android, mantener el dedo abre un menú contextual: la página lo
+      // cancela. dispatchEvent devuelve false cuando alguien llamó preventDefault.
+      const menuCancelled = await control.evaluate(
+        (element) =>
+          !element.dispatchEvent(
+            new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+          ),
+      );
+      expect(menuCancelled).toBe(true);
+    }
+
+    // Tocar un botón del pad no le da el foco. Importa en un dispositivo con
+    // pantalla táctil Y teclado: con el foco en un botón, las teclas serían
+    // del botón y el teclado dejaría de mover al héroe.
+    const fingers = await createFingers(page);
+    await fingers.tap(0, await pointIn(jumpButtonOf(page)));
+    await expect(jumpButtonOf(page)).not.toBeFocused();
   });
 });
