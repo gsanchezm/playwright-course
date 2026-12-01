@@ -1200,6 +1200,14 @@ test.describe("Koatl — movimiento con teclado", () => {
     });
     expect(outline.style).not.toBe("none");
     expect(outline.width).toBeGreaterThan(0);
+
+    // Y solo ahí. El sitio dibuja su anillo de foco general con box-shadow; en
+    // la caja del escenario, que va de lado a lado de la ventana, serían dos
+    // rayas cruzando la pantalla. La caja no debe pintar ninguno.
+    const ring = await stage.evaluate(
+      (element) => getComputedStyle(element).boxShadow,
+    );
+    expect(ring).toBe("none");
   });
 
   test("con el foco en un enlace, las teclas son del enlace y no del juego", async ({

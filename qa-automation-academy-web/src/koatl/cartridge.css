@@ -79,9 +79,11 @@
   color: theme(colors.koatl.turquoise);
 }
 
+/* Un solo indicador de foco: el contorno de Koatl, sin el anillo general del sitio. */
 .k-play__back:focus-visible {
   outline: 2px solid theme(colors.koatl.gold-light);
   outline-offset: 4px;
+  box-shadow: none;
 }
 
 /* ============ Escenario ============ */
@@ -115,6 +117,12 @@
  */
 .k-play__canvas:focus-visible {
   outline: none;
+  /*
+   * El sitio dibuja su anillo de foco con box-shadow (el `ring` de Tailwind,
+   * en src/index.css). Aquí se quita: rodearía la caja entera del escenario,
+   * que va de lado a lado de la ventana, y no el canvas.
+   */
+  box-shadow: none;
 }
 
 .k-play__canvas:focus-visible canvas {
