@@ -13,6 +13,7 @@ import {
   type HeroState,
   type HeroTransition,
 } from "./heroStates";
+import { NEVER, timedSignals, type HeroInstants } from "./heroTiming";
 
 export type HeroOptions = {
   /** Centro en X, pies en Y. */
@@ -31,9 +32,6 @@ export type Hero = {
   /** Estado observable, para el puente de estado. */
   snapshot(): StatePatch;
 };
-
-/** Todavía no ha pasado: cualquier "hace cuánto que…" da infinito. */
-const NEVER = Number.NEGATIVE_INFINITY;
 
 const FACING_RIGHT = 1;
 
@@ -69,9 +67,17 @@ export function createHero(
   let state: HeroState = "fall";
   let stateSince = 0;
   let facing = FACING_RIGHT;
-  let groundedAt = NEVER;
-  let jumpPressedAt = NEVER;
-  let attackStartedAt = NEVER;
+  // Lo que el héroe recuerda del reloj del juego. Qué se deduce de estos
+  // instantes (márgenes de salto, enfriamiento, fin del haz) lo decide la
+  // función pura timedSignals; aquí solo se apuntan.
+  let instants: HeroInstants = {
+    groundedAt: NEVER,
+    jumpPressedAt: NEVER,
+    attackStartedAt: NEVER,
+  };
+  const remember = (known: Partial<HeroInstants>): void => {
+    instants = { ...instants, ...known };
+  };
 
   const effects: Readonly<
     Record<HeroEffect, (signals: HeroSignals, now: number) => void>
@@ -79,11 +85,10 @@ export function createHero(
     startJump: () => {
       body.setVelocityY(-tuning.jumpSpeed);
       // Gastados: ni el margen de borde ni el salto pedido valen dos veces.
-      groundedAt = NEVER;
-      jumpPressedAt = NEVER;
+      remember({ groundedAt: NEVER, jumpPressedAt: NEVER });
     },
     startAttack: (signals, now) => {
-      attackStartedAt = now;
+      remember({ attackStartedAt: now });
       // En el suelo se planta; en el aire conserva el impulso.
       if (signals.grounded) body.setVelocityX(0);
     },
@@ -109,21 +114,19 @@ export function createHero(
     // Recién saltado, el cuerpo todavía "toca" el suelo hasta el siguiente paso
     // de física: por eso además se exige que no vaya hacia arriba.
     const grounded = body.onFloor() && body.velocity.y >= 0;
-    if (grounded) groundedAt = now;
-    if (input.justPressed("jump")) jumpPressedAt = now;
+    if (grounded) remember({ groundedAt: now });
+    if (input.justPressed("jump")) remember({ jumpPressedAt: now });
 
     return {
       grounded,
       rising: body.velocity.y < 0,
       moving: input.isDown("left") !== input.isDown("right"),
-      // Salto pedido hace poco (buffer) y suelo pisado hace poco (coyote time).
-      jumpRequested:
-        now - jumpPressedAt <= tuning.jumpBufferMs &&
-        now - groundedAt <= tuning.coyoteMs,
-      attackRequested:
-        input.justPressed("attack") &&
-        now - attackStartedAt >= tuning.attackCooldownMs,
-      attackOver: now - attackStartedAt >= tuning.beamDurationMs,
+      ...timedSignals({
+        now,
+        instants,
+        tuning,
+        attackPressed: input.justPressed("attack"),
+      }),
     };
   };
 
