@@ -1674,6 +1674,89 @@ test.describe("Koatl — pad táctil", () => {
     await expect(stage).toHaveAttribute("data-hero-state", "idle");
   });
 
+  // Al pausarse, el juego suelta todas las acciones. El pad recuerda por su
+  // cuenta qué dedos tiene encima, así que tiene que olvidarlos también: queda
+  // igual que el teclado tras una pausa. Lo que seguía mantenido no se reanuda
+  // solo; hay que levantar el dedo y volver a tocar.
+  const loseFocus = (page: Page) =>
+    page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  const regainFocus = (page: Page) =>
+    page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  test("tras una pausa, la zona de dirección se apaga y no reanuda sola", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const zone = moveZoneOf(page);
+    const fingers = await createFingers(page);
+    const rightHalf = await pointIn(zone, 0.8);
+
+    await fingers.down(0, rightHalf);
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    await expect(zone).toHaveAttribute("data-direction", "right");
+
+    // La ventana pierde el foco con el dedo todavía apoyado.
+    await loseFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "paused");
+    // El resaltado no puede seguir diciendo "derecha": esa acción ya se soltó.
+    await expect(zone).toHaveAttribute("data-direction", "");
+
+    await regainFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "running");
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+
+    // El dedo sigue apoyado y se desliza a la otra mitad: no cuenta. Para
+    // probar que NO pasa nada tiene que correr el reloj del juego: otro dedo
+    // salta en el sitio, y al aterrizar el héroe sigue en la misma X.
+    const samples = await recordHero(page);
+    await fingers.move(0, await pointIn(zone, 0.2));
+    await fingers.tap(1, await pointIn(jumpButtonOf(page)));
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+    const positions = new Set((await samples()).map((sample) => sample.x));
+    expect(positions.size, "el héroe no debe moverse en horizontal").toBe(1);
+    await expect(zone).toHaveAttribute("data-direction", "");
+
+    // Levantar el dedo y volver a tocar: la zona manda otra vez.
+    await fingers.up(0);
+    await fingers.down(0, rightHalf);
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    await expect(zone).toHaveAttribute("data-direction", "right");
+    await fingers.up(0);
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("tras una pausa, un botón que seguía pulsado se apaga y vuelve a servir", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const jump = jumpButtonOf(page);
+    const jumpPoint = await pointIn(jump);
+    const fingers = await createFingers(page);
+    const samples = await recordHero(page);
+
+    // El dedo se queda en el botón: un salto completo (uno por pulsación).
+    await fingers.down(0, jumpPoint);
+    await expect(jump).toHaveAttribute("data-pressed", "true");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+
+    await loseFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "paused");
+    // El botón no puede seguir dibujado como pulsado: su acción ya se soltó.
+    await expect(jump).not.toHaveAttribute("data-pressed");
+
+    await regainFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "running");
+
+    // Levantar el dedo y volver a tocar: salta otra vez.
+    await fingers.up(0);
+    await fingers.tap(0, jumpPoint);
+    await expect
+      .poll(async () => statesOf(await samples()))
+      .toEqual([...FULL_JUMP, "jump", "fall", "idle"]);
+  });
+
   test("moverse y saltar a la vez, con dos dedos", async ({ page }) => {
     await openCartridge(page);
     const fingers = await createFingers(page);
