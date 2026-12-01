@@ -1,5 +1,6 @@
 // Anillo de progreso segmentado (motivo del anillo del isotipo).
 // Portado de components/progress/ProgressRing.jsx del handoff.
+import { t } from "@/koatl/i18n";
 
 // Geometría del anillo de la cabecera, en unidades del viewBox.
 const RING = {
@@ -55,8 +56,10 @@ export function ProgressRing({ value, label }: ProgressRingProps) {
           />
         ))}
       </svg>
+      {/* Dos líneas: el número y, debajo, su signo. En una sola no cabrían a 11 px. */}
       <span className="k-ring__value" aria-hidden="true">
-        {percent}
+        <span className="k-ring__number">{percent}</span>
+        <span className="k-ring__unit">{t("hub.ring.unit")}</span>
       </span>
     </div>
   );

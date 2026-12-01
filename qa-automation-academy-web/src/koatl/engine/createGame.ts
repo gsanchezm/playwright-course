@@ -24,6 +24,20 @@ export function createGame({ parent, scenes }: CreateGameOptions): Phaser.Game {
       // Phaser no debe tocar el CSS de html/body: el resto del sitio sigue vivo.
       expandParent: false,
     },
+    // La entrada es de engine/input.ts (acciones), no de Phaser: con esto el
+    // motor no escucha teclado, ratón ni toques, y ninguna escena puede leer
+    // una tecla por su cuenta.
+    input: {
+      keyboard: false,
+      mouse: false,
+      touch: false,
+      gamepad: false,
+    },
+    physics: {
+      default: "arcade",
+      // Sin gravedad global: cada entidad trae la suya en sus datos de ajuste.
+      arcade: { gravity: { x: 0, y: 0 } },
+    },
     scene: scenes,
   });
 }

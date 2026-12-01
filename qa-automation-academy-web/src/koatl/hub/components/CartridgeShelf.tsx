@@ -1,6 +1,11 @@
 import { t, tCount } from "@/koatl/i18n";
 import { LABEL_ART } from "../images";
-import type { ShelfEntry, ShelfSummary } from "../shelf";
+import {
+  shelfCounters,
+  type ShelfCounterPriority,
+  type ShelfEntry,
+  type ShelfSummary,
+} from "../shelf";
 import { CartridgeCard } from "./CartridgeCard";
 
 const SHELF_TITLE_ID = "koatl-shelf-title";
@@ -11,6 +16,14 @@ const SHELF_TITLE_ID = "koatl-shelf-title";
 // escritorio caben más en la primera fila, pero una imagen lazy que ya está en
 // pantalla se pide igual: lo único que se evita es bajar lo que no se ve.
 const EAGER_CARDS = 1;
+
+// Clase de cada contador según su prioridad. Los secundarios se ocultan en
+// móvil (ver .k-sechead__extra en hub.css), donde solo cabe el total.
+const COUNTER_CLASS: Readonly<Record<ShelfCounterPriority, string | undefined>> =
+  {
+    primary: undefined,
+    secondary: "k-sechead__extra",
+  };
 
 type CartridgeShelfProps = {
   readonly shelf: readonly ShelfEntry[];
@@ -25,14 +38,13 @@ export function CartridgeShelf({ shelf, summary }: CartridgeShelfProps) {
         <h2 id={SHELF_TITLE_ID} className="k-title k-sechead__title">
           {t("hub.shelf.title")}
         </h2>
+        {/* Solo los contadores con algo que contar: un "0 completados" no informa. */}
         <p className="k-label k-sechead__count">
-          <span>{tCount("hub.shelf.count.cartridges", summary.total)}</span>
-          <span className="k-sechead__extra">
-            {tCount("hub.shelf.count.done", summary.done)}
-          </span>
-          <span className="k-sechead__extra">
-            {tCount("hub.shelf.count.progress", summary.inProgress)}
-          </span>
+          {shelfCounters(summary).map((counter) => (
+            <span key={counter.key} className={COUNTER_CLASS[counter.priority]}>
+              {tCount(counter.key, counter.count)}
+            </span>
+          ))}
         </p>
       </div>
       <ul className="k-shelf" aria-labelledby={SHELF_TITLE_ID}>

@@ -34,7 +34,7 @@ const WEB_FONTS = [
   {
     family: "Michroma",
     uppercase: true,
-    keys: /^hub\.(intro\.(title|continue|start)|shelf\.|state\.|footer\.)|^cartridge\.[^.]+\.title$/,
+    keys: /^hub\.(intro\.(title|continue|start)|shelf\.|state\.|footer\.|ring\.unit$)|^cartridge\.[^.]+\.title$/,
   },
   {
     family: "Inter",

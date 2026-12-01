@@ -1,28 +1,19 @@
-import type Phaser from "phaser";
-import type { Cartridge } from "@/koatl/cartridges";
-import { createGame, destroyGame } from "@/koatl/engine/createGame";
-import { LoadingRoomScene } from "./LoadingRoomScene";
+import { defineCartridge } from "@/koatl/engine/defineCartridge";
+import { FUNDAMENTOS_COLORS, HERO_TUNING } from "./config";
+import { RoomScene } from "./RoomScene";
+import { TEST_ROOM } from "./rooms/testRoom";
 
-// Un solo juego vivo por cartucho.
-let game: Phaser.Game | null = null;
-
-function unmount(): void {
-  if (!game) return;
-  destroyGame(game);
-  game = null;
-}
-
-const fundamentos: Cartridge = {
+// El cartucho solo declara sus escenas. Crear y destruir el juego es cosa de
+// defineCartridge, igual para todos los cartuchos.
+export default defineCartridge({
   id: "fundamentos",
-  mount(container, ctx) {
-    // Si quedara un juego anterior, se destruye antes de crear otro.
-    unmount();
-    game = createGame({
-      parent: container,
-      scenes: [new LoadingRoomScene(ctx)],
-    });
-  },
-  unmount,
-};
-
-export default fundamentos;
+  scenes: (ctx) => [
+    new RoomScene({
+      room: TEST_ROOM,
+      tuning: HERO_TUNING,
+      colors: FUNDAMENTOS_COLORS,
+      actions: ctx.actions,
+      events: ctx.events,
+    }),
+  ],
+});
