@@ -29,6 +29,7 @@
   "cartridge.loading": "Cargando cartucho…",
   "cartridge.loadError": "No se pudo cargar el cartucho. Recarga la página.",
   "cartridge.backToHub": "Volver al estante",
+  "cartridge.stage": "Área de juego",
   "pad.move": "Moverse a la izquierda o a la derecha",
   "pad.jump": "Saltar",
   "pad.attack": "Atacar"

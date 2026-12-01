@@ -60,6 +60,11 @@ const STATUS_NOTICES: ReadonlyMap<LoadStatus, StatusNotice> = new Map<
   ],
 ]);
 
+/** Lleva el foco al escenario sin desplazar la página. */
+function focusStage(stage: HTMLElement): void {
+  stage.focus({ preventScroll: true });
+}
+
 export default function CartridgePage() {
   const { cartridgeId } = useParams();
   const containerRef = useRef<HTMLDivElement>(null);
@@ -95,6 +100,10 @@ export default function CartridgePage() {
         // Si la página se desmontó a media descarga, no se crea ningún juego.
         if (cancelled) return;
         const cartridge = module.default;
+        // unmount() termina en game.destroy(true) y quita el canvas del DOM.
+        // Se apunta ANTES de montar: es idempotente, y así, si mount() lanza a
+        // medias, el juego que ya se hubiera creado se destruye igual al salir.
+        cleanups.push(cartridge.unmount);
         // El cartucho recibe solo su porción del progreso guardado.
         cartridge.mount(container, {
           lang: DEFAULT_LANG,
@@ -105,15 +114,13 @@ export default function CartridgePage() {
           actions,
           events,
         });
-        // unmount() termina en game.destroy(true) y quita el canvas del DOM.
         // El teclado es del juego solo mientras el juego está montado: al
         // salir, las flechas y el espacio vuelven a ser de la página.
-        cleanups.push(
-          cartridge.unmount,
-          attachKeyboard(window, actions),
-          actions.releaseAll,
-        );
+        cleanups.push(attachKeyboard(window, actions), actions.releaseAll);
         setStatus("ready");
+        // El foco va al escenario: se puede jugar con el teclado nada más
+        // cargar. preventScroll, porque enfocar no debe mover la página.
+        focusStage(container);
       })
       .catch((error: unknown) => {
         console.error("[koatl] cartridge failed to load", error);
@@ -144,11 +151,20 @@ export default function CartridgePage() {
       </header>
       <main className="k-play__stage">
         <h1 className="sr-only">{t(meta.titleKey)}</h1>
-        {/* Phaser mide esta caja para escalar el canvas, y aquí se reflejan los data-*. */}
+        {/*
+          El escenario. Phaser mide esta caja para escalar el canvas y aquí se
+          reflejan los data-*. Es enfocable: role="application" le dice a un
+          lector de pantalla que aquí las teclas las maneja la página. Un clic
+          o un toque en el canvas le devuelve el foco.
+        */}
         <div
           ref={containerRef}
           className="k-play__canvas"
           data-testid="koatl-stage"
+          role="application"
+          aria-label={t("cartridge.stage")}
+          tabIndex={0}
+          onPointerDown={(event) => focusStage(event.currentTarget)}
         />
         {notice && (
           <p role={notice.role} className={notice.className}>

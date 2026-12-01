@@ -107,6 +107,21 @@
   display: block;
 }
 
+/*
+ * Foco del escenario (ahí vive el teclado del juego). En vez del contorno de
+ * la caja entera, se dibuja una línea fina sobre el propio canvas y por dentro
+ * de su borde: discreta, y el overflow de la caja no la recorta. Solo aparece
+ * con :focus-visible, es decir, al llegar con el teclado y no con un clic.
+ */
+.k-play__canvas:focus-visible {
+  outline: none;
+}
+
+.k-play__canvas:focus-visible canvas {
+  outline: 1px solid theme(colors.koatl.turquoise / 70%);
+  outline-offset: -1px;
+}
+
 .k-play__status {
   position: absolute;
   inset: 0;
