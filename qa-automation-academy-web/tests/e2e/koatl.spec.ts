@@ -130,6 +130,7 @@ type PlaySample = {
   heroX: number;
   hp: number;
   invulnerable: string;
+  bugsRemaining: number;
   bugState: string;
   bugSince: number;
 };
@@ -433,6 +434,7 @@ async function recordPlay(page: Page): Promise<() => Promise<PlaySample[]>> {
       heroX: Number(stage.dataset.heroX),
       hp: Number(stage.dataset.heroHp),
       invulnerable: stage.dataset.heroInvulnerable ?? "",
+      bugsRemaining: Number(stage.dataset.bugsRemaining),
       bugState: stage.dataset.bugState ?? "",
       bugSince: Number(stage.dataset.bugStateSince),
     });
@@ -2289,11 +2291,11 @@ test.describe("Koatl — bugs con afirmación", () => {
     );
     // Mientras anunciaba no hizo daño: al empezar a perseguir, la vida estaba entera.
     expect(chase.hp).toBe(HERO_TUNING.maxHp);
-    // Nadie se ha resuelto todavía: un mito hostil sigue contando.
-    await expect(stage).toHaveAttribute(
-      "data-bugs-remaining",
-      String(TOTAL_BUGS),
-    );
+    // Nadie se ha resuelto todavía: un mito hostil sigue contando. Se mira en
+    // la muestra del cuadro en que empezó a perseguir, y no con un expect que
+    // reintenta: ese acabaría pasando igual cuando el mito deje al héroe sin
+    // vida y la sala, al reiniciarse, vuelva a tener todos sus bugs.
+    expect(chase.bugsRemaining).toBe(TOTAL_BUGS);
   });
 
   test("un segundo golpe de haz derrota al mito, que deja su escama", async ({
