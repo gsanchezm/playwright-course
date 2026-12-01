@@ -118,6 +118,7 @@ declare global {
     koatlHeroSamples?: HeroSample[];
     koatlWrites?: string[];
     koatlKeyLog?: KeyLogEntry[];
+    koatlFrames?: number;
   }
 }
 
@@ -275,7 +276,7 @@ async function createFingers(page: Page) {
   const cdp = await page.context().newCDPSession(page);
   let touching: Finger[] = [];
   const send = (
-    type: "touchStart" | "touchMove" | "touchEnd",
+    type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel",
     touchPoints: Finger[],
   ) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints });
 
@@ -298,8 +299,14 @@ async function createFingers(page: Page) {
     await down(id, point);
     await up(id);
   };
+  // El sistema se queda con el toque (entra una llamada, salta un gesto del
+  // navegador): la página recibe pointercancel en vez de pointerup.
+  const cancel = async (): Promise<void> => {
+    touching = [];
+    await send("touchCancel", []);
+  };
 
-  return { down, move, up, tap };
+  return { down, move, up, tap, cancel };
 }
 
 // El pad se localiza como lo haría un lector de pantalla: por rol y nombre.
@@ -965,6 +972,53 @@ test.describe("Koatl — cartucho", () => {
   });
 });
 
+test.describe("Koatl — cartucho que falla al montarse", () => {
+  test("si el montaje falla a medias, al salir no queda un juego corriendo", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      // Sabotaje: la primera escritura del puente de estado (data-game) lanza
+      // una excepción. Para entonces Phaser ya creó el juego, así que el
+      // montaje se queda a medias: es el peor momento para fallar.
+      const setAttribute = Element.prototype.setAttribute;
+      Element.prototype.setAttribute = function (name, value) {
+        if (name === "data-game") throw new Error("Fallo provocado por el test");
+        setAttribute.call(this, name, value);
+      };
+
+      // Un juego vivo pide un cuadro al navegador decenas de veces por
+      // segundo. Contar esas peticiones dice si queda alguno corriendo.
+      const requestFrame = window.requestAnimationFrame.bind(window);
+      window.koatlFrames = 0;
+      window.requestAnimationFrame = (callback) => {
+        window.koatlFrames = (window.koatlFrames ?? 0) + 1;
+        return requestFrame(callback);
+      };
+    });
+
+    await page.goto("/koatl/fundamentos");
+    await expect(page.getByRole("alert")).toHaveText(
+      "No se pudo cargar el cartucho. Recarga la página.",
+    );
+
+    await page.getByRole("link", { name: "Volver al estante" }).click();
+    await expect(page).toHaveURL(/\/koatl$/);
+
+    // De vuelta en el estante nadie debería pedir cuadros: el contador se
+    // queda quieto. expect.poll compara cada lectura con la anterior; con un
+    // juego huérfano el contador no dejaría de subir y esto no se cumpliría.
+    let previous = -1;
+    await expect
+      .poll(async () => {
+        const frames = await page.evaluate(() => window.koatlFrames ?? 0);
+        const quiet = frames === previous;
+        previous = frames;
+        return quiet;
+      })
+      .toBe(true);
+  });
+});
+
 test.describe("Koatl — movimiento con teclado", () => {
   test("mantener una dirección mueve al héroe y soltarla lo detiene", async ({
     page,
@@ -1039,37 +1093,113 @@ test.describe("Koatl — movimiento con teclado", () => {
     await expectCooldownRespected(page, () => page.keyboard.press("KeyJ"));
   });
 
-  test("perder el foco suelta las acciones y pausa el juego", async ({
+  // Dos formas de "irse" del juego. Playwright no puede provocar ninguna de
+  // verdad (su ventana nunca pierde el foco ni se oculta), así que cada caso
+  // reproduce lo que vería la página: el evento y, si hace falta, el estado
+  // del documento que el juego consulta al recibirlo.
+  const setTabHidden = (hidden: boolean) => {
+    Object.defineProperty(document, "hidden", {
+      value: hidden,
+      configurable: true,
+    });
+    Object.defineProperty(document, "visibilityState", {
+      value: hidden ? "hidden" : "visible",
+      configurable: true,
+    });
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+  const AWAY_CASES = [
+    {
+      title: "perder el foco de la ventana",
+      leave: (page: Page) =>
+        page.evaluate(() => window.dispatchEvent(new Event("blur"))),
+      comeBack: (page: Page) =>
+        page.evaluate(() => window.dispatchEvent(new Event("focus"))),
+    },
+    {
+      title: "ocultar la pestaña",
+      leave: (page: Page) => page.evaluate(setTabHidden, true),
+      comeBack: (page: Page) => page.evaluate(setTabHidden, false),
+    },
+  ];
+
+  for (const away of AWAY_CASES) {
+    test(`${away.title} suelta las acciones y pausa el juego`, async ({
+      page,
+    }) => {
+      await openCartridge(page);
+      const stage = stageOf(page);
+      await expect(stage).toHaveAttribute("data-game", "running");
+
+      await page.keyboard.down("ArrowRight");
+      await expect(stage).toHaveAttribute("data-hero-state", "run");
+
+      await away.leave(page);
+      await expect(stage).toHaveAttribute("data-game", "paused");
+      await away.comeBack(page);
+      await expect(stage).toHaveAttribute("data-game", "running");
+
+      // La tecla sigue "pulsada" (nunca hubo keyup), pero la acción se soltó.
+      await expect(stage).toHaveAttribute("data-hero-state", "idle");
+
+      // "Está en idle" no basta: también lo estaría un instante antes de echar
+      // a correr. Hace falta que pase tiempo DE JUEGO y ver que no se movió. Un
+      // salto en el sitio sirve de reloj: dura lo que dura, sin esperas fijas.
+      const samples = await recordHero(page);
+      await page.keyboard.press("Space");
+      await expect
+        .poll(async () => statesOf(await samples()))
+        .toEqual(FULL_JUMP);
+      await page.keyboard.up("ArrowRight");
+
+      const positions = new Set((await samples()).map((sample) => sample.x));
+      expect(positions.size, "el héroe no debe moverse en horizontal").toBe(1);
+    });
+  }
+
+  test("el escenario tiene el foco al empezar y lo recupera al pulsar el canvas", async ({
+    page,
+    isMobile,
+  }) => {
+    await openCartridge(page);
+    // Se localiza como lo anuncia un lector de pantalla: una aplicación (un
+    // área donde las teclas las maneja la página) con su nombre.
+    const stage = page.getByRole("application", { name: "Área de juego" });
+    const back = page.getByRole("link", { name: "Volver al estante" });
+
+    // Nada más cargar ya se puede jugar con el teclado, sin hacer clic antes.
+    await expect(stage).toBeFocused();
+
+    // El foco se va a otro sitio...
+    await back.focus();
+    await expect(stage).not.toBeFocused();
+    // ...y vuelve al pulsar el canvas: con un clic, o con un toque en el móvil.
+    const canvas = page.locator("canvas");
+    await (isMobile ? canvas.tap() : canvas.click());
+    await expect(stage).toBeFocused();
+  });
+
+  test("el foco del escenario se ve al llegar con el teclado", async ({
     page,
   }) => {
     await openCartridge(page);
-    const stage = stageOf(page);
-    await expect(stage).toHaveAttribute("data-game", "running");
+    const stage = page.getByRole("application", { name: "Área de juego" });
 
-    await page.keyboard.down("ArrowRight");
-    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    // Ida y vuelta solo con el teclado: Mayús+Tab sube al enlace, Tab regresa.
+    await page.keyboard.press("Shift+Tab");
+    await expect(
+      page.getByRole("link", { name: "Volver al estante" }),
+    ).toBeFocused();
+    await page.keyboard.press("Tab");
+    await expect(stage).toBeFocused();
 
-    // Playwright emula el foco: su ventana nunca lo pierde de verdad, aunque
-    // haya otra encima. El cambio de ventana se simula con el evento que
-    // dispararía el navegador.
-    await page.evaluate(() => window.dispatchEvent(new Event("blur")));
-    await expect(stage).toHaveAttribute("data-game", "paused");
-    await page.evaluate(() => window.dispatchEvent(new Event("focus")));
-    await expect(stage).toHaveAttribute("data-game", "running");
-
-    // La tecla sigue "pulsada" (nunca hubo keyup), pero la acción se soltó.
-    await expect(stage).toHaveAttribute("data-hero-state", "idle");
-
-    // "Está en idle" no basta: también lo estaría un instante antes de echar
-    // a correr. Hace falta que pase tiempo DE JUEGO y ver que no se movió. Un
-    // salto en el sitio sirve de reloj: dura lo que dura, sin esperas fijas.
-    const samples = await recordHero(page);
-    await page.keyboard.press("Space");
-    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
-    await page.keyboard.up("ArrowRight");
-
-    const positions = new Set((await samples()).map((sample) => sample.x));
-    expect(positions.size, "el héroe no debe moverse en horizontal").toBe(1);
+    // El foco se dibuja como un contorno fino sobre el propio canvas.
+    const outline = await page.locator("canvas").evaluate((canvas) => {
+      const style = getComputedStyle(canvas);
+      return { style: style.outlineStyle, width: parseFloat(style.outlineWidth) };
+    });
+    expect(outline.style).not.toBe("none");
+    expect(outline.width).toBeGreaterThan(0);
   });
 
   test("con el foco en un enlace, las teclas son del enlace y no del juego", async ({
@@ -1082,9 +1212,14 @@ test.describe("Koatl — movimiento con teclado", () => {
     // Con el foco en un control interactivo, el juego no escucha: ni ataca...
     await back.focus();
     await page.keyboard.press("KeyJ");
-    // ...ni camina, aunque la tecla siga pulsada después de quitar el foco.
+    // ...ni camina, aunque la tecla siga pulsada cuando el foco ya volvió.
     await page.keyboard.down("ArrowRight");
-    await back.blur();
+    // Un clic en el canvas devuelve el foco al escenario: el teclado es otra
+    // vez del juego, pero la flecha se pulsó cuando no lo era y no cuenta.
+    await page.locator("canvas").click();
+    await expect(
+      page.getByRole("application", { name: "Área de juego" }),
+    ).toBeFocused();
 
     // Otra vez el salto en el sitio como reloj del juego.
     await page.keyboard.press("Space");
@@ -1236,27 +1371,101 @@ test.describe("Koatl — escala y disposición", () => {
     return { ...box, right: box.x + box.width, bottom: box.y + box.height };
   }
 
-  test("escritorio: escala entera si cabe 2× o más; si no, ajuste a la caja", async ({
+  // Regla de escala. En pixel-art cada píxel lógico debe ocupar un número
+  // ENTERO de píxeles físicos de la pantalla, o unos se ven más anchos que
+  // otros. Un píxel físico no es un píxel CSS: en una pantalla de densidad 2
+  // (devicePixelRatio = 2), un factor CSS de 2.5 son 5 píxeles físicos exactos.
+  //
+  //   1. Se elige el mayor factor entero, en píxeles físicos, que quepa.
+  //   2. Si ese factor desaprovecha demasiada pantalla (queda por debajo del
+  //      85 % de lo que daría ajustar el canvas a su caja), se ajusta a la caja.
+  //
+  // Cada caso es una ventana distinta: tamaño, densidad y si es táctil.
+  // `expected` es el factor en píxeles físicos, o "fit" si gana el ajuste.
+  type ScaleCase = {
+    title: string;
+    viewport: { width: number; height: number };
+    pixelRatio: number;
+    touch: boolean;
+    expected: number | "fit";
+  };
+  const SCALE_CASES: ScaleCase[] = [
+    { title: "1440×900", viewport: { width: 1440, height: 900 }, pixelRatio: 1, touch: false, expected: 4 },
+    { title: "1366×768", viewport: { width: 1366, height: 768 }, pixelRatio: 1, touch: false, expected: 3 },
+    { title: "1920×1080", viewport: { width: 1920, height: 1080 }, pixelRatio: 1, touch: false, expected: 5 },
+    // Cabría 3×, pero se quedaría en el 84 % de lo que da el ajuste: no compensa.
+    { title: "1440×789", viewport: { width: 1440, height: 789 }, pixelRatio: 1, touch: false, expected: "fit" },
+    { title: "1366×657", viewport: { width: 1366, height: 657 }, pixelRatio: 1, touch: false, expected: "fit" },
+    { title: "600×400", viewport: { width: 600, height: 400 }, pixelRatio: 1, touch: false, expected: "fit" },
+    // Con densidad 2.75, tres píxeles físicos por píxel lógico son 1.09 en CSS.
+    { title: "móvil vertical 393×851 a densidad 2.75", viewport: { width: 393, height: 851 }, pixelRatio: 2.75, touch: true, expected: 3 },
+    { title: "móvil horizontal 851×393 a densidad 2.75", viewport: { width: 851, height: 393 }, pixelRatio: 2.75, touch: true, expected: "fit" },
+    // La misma tableta, dos densidades: con 1 solo cabe 2× (el 70 %); con 2
+    // caben 5 píxeles físicos, que son 2.5 en CSS (el 88 %).
+    { title: "tableta 1180×820 a densidad 1", viewport: { width: 1180, height: 820 }, pixelRatio: 1, touch: true, expected: "fit" },
+    { title: "tableta 1180×820 a densidad 2", viewport: { width: 1180, height: 820 }, pixelRatio: 2, touch: true, expected: 5 },
+  ];
+
+  for (const scaleCase of SCALE_CASES) {
+    test(`escala del canvas en ${scaleCase.title}`, async ({
+      browser,
+      baseURL,
+      isMobile,
+    }) => {
+      test.skip(isMobile, "Cada caso abre su propia ventana: basta un proyecto");
+      // Un contexto nuevo es una ventana con sus propias características. No
+      // hereda las del proyecto, así que la URL base se le pasa a mano.
+      const context = await browser.newContext({
+        baseURL,
+        viewport: scaleCase.viewport,
+        deviceScaleFactor: scaleCase.pixelRatio,
+        hasTouch: scaleCase.touch,
+        isMobile: scaleCase.touch,
+      });
+      const page = await context.newPage();
+      await openCartridge(page);
+
+      const measure = async () => {
+        const stage = await boxOf(stageOf(page));
+        const canvas = await boxOf(page.locator("canvas"));
+        return {
+          physicalScale: (await canvasScale(page)) * scaleCase.pixelRatio,
+          // Ajustado a la caja: el canvas la llena al menos en un eje.
+          fitsItsBox:
+            Math.abs(canvas.width - stage.width) < 1 ||
+            Math.abs(canvas.height - stage.height) < 1,
+        };
+      };
+
+      if (scaleCase.expected === "fit") {
+        await expect.poll(async () => (await measure()).fitsItsBox).toBe(true);
+      } else {
+        await expect
+          .poll(async () => (await measure()).physicalScale)
+          .toBeCloseTo(scaleCase.expected, 2);
+      }
+      await context.close();
+    });
+  }
+
+  test("escritorio: la escala se recalcula al cambiar el tamaño de la ventana", async ({
     page,
     isMobile,
   }) => {
-    test.skip(isMobile, "La escala entera se prueba con ventanas de escritorio");
-    // La escala se calcula sobre el espacio que deja la disposición (barra
-    // superior y zona de texto) y se recalcula al cambiar el tamaño.
-    const VIEWPORTS = [
+    test.skip(isMobile, "Los tamaños de este test son ventanas de escritorio");
+    await openCartridge(page);
+
+    // De más a menos y de vuelta: la regla se aplica otra vez en cada cambio.
+    const SIZES = [
       { width: 1440, height: 900, scale: 4 },
       { width: 1366, height: 768, scale: 3 },
-      { width: 1024, height: 600, scale: 2 },
-      // Aquí no cabe ni 2× ni la zona de texto: el canvas llena el ancho.
-      { width: 600, height: 400, scale: 600 / 320 },
+      { width: 1440, height: 900, scale: 4 },
     ];
-
-    await openCartridge(page);
-    for (const viewport of VIEWPORTS) {
-      await page.setViewportSize(viewport);
+    for (const size of SIZES) {
+      await page.setViewportSize(size);
       await expect
-        .poll(() => canvasScale(page), `${viewport.width}×${viewport.height}`)
-        .toBe(viewport.scale);
+        .poll(() => canvasScale(page), `${size.width}×${size.height}`)
+        .toBe(size.scale);
     }
   });
 
@@ -1287,9 +1496,14 @@ test.describe("Koatl — escala y disposición", () => {
     await openCartridge(page);
     const canvas = page.locator("canvas");
 
-    // --- Vertical: canvas arriba, zona de texto en medio, pad abajo.
+    // Densidad de píxeles del dispositivo emulado (2.75 en un Pixel 5).
+    const pixelRatio = await page.evaluate(() => window.devicePixelRatio);
+    const physicalScale = async () => (await canvasScale(page)) * pixelRatio;
+
+    // --- Vertical: canvas arriba, zona de texto en medio, pad abajo. Cada
+    // píxel lógico mide 3 píxeles físicos exactos.
     await page.setViewportSize({ width: 393, height: 851 });
-    await expect.poll(() => canvasScale(page)).toBeCloseTo(393 / 320, 3);
+    await expect.poll(physicalScale).toBeCloseTo(3, 2);
     const portrait = {
       canvas: await boxOf(canvas),
       zone: await boxOf(textZoneOf(page)),
@@ -1336,6 +1550,10 @@ test.describe("Koatl — escala y disposición", () => {
       body: await page.screenshot(),
       contentType: "image/png",
     });
+
+    // De vuelta a vertical: la escala se recalcula también al girar.
+    await page.setViewportSize({ width: 393, height: 851 });
+    await expect.poll(physicalScale).toBeCloseTo(3, 2);
 
     // En ninguna de las dos orientaciones aparece scroll.
     const overflow = await page.evaluate(() => ({
@@ -1386,6 +1604,58 @@ test.describe("Koatl — pad táctil", () => {
     await fingers.move(0, await pointIn(moveZoneOf(page), 0.8));
     await expect.poll(() => stageNumber(page, "data-hero-x")).toBeGreaterThan(startX);
 
+    await fingers.up(0);
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("si se levanta el dedo que manda, el otro dedo de la zona toma el mando", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const fingers = await createFingers(page);
+    const heroX = () => stageNumber(page, "data-hero-x");
+
+    // Dedo 0 en la mitad derecha: manda él y el héroe camina a la derecha.
+    await fingers.down(0, await pointIn(moveZoneOf(page), 0.8));
+    const start = await heroX();
+    await expect.poll(heroX).toBeGreaterThan(start);
+
+    // Dedo 1 se apoya en la mitad izquierda. Mientras el 0 siga en la zona,
+    // sigue mandando el 0: el héroe continúa hacia la derecha.
+    await fingers.down(1, await pointIn(moveZoneOf(page), 0.2));
+    const withBoth = await heroX();
+    await expect.poll(heroX).toBeGreaterThan(withBoth);
+
+    // Se levanta el 0. El dedo 1 no se ha movido, pero ahora manda él: el
+    // héroe da la vuelta. (Antes hacía falta levantarlo y volver a tocar.)
+    await fingers.up(0);
+    const atHandover = await heroX();
+    await expect.poll(heroX).toBeLessThan(atHandover);
+
+    await fingers.up(1);
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("si el sistema cancela el toque, la dirección se suelta", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const fingers = await createFingers(page);
+    const rightHalf = await pointIn(moveZoneOf(page), 0.8);
+
+    await fingers.down(0, rightHalf);
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+
+    // No hay pointerup: el sistema se queda con el toque (pointercancel). Si
+    // la página solo escuchara "levantar el dedo", el héroe seguiría corriendo.
+    await fingers.cancel();
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+
+    // Y la zona queda lista para el siguiente toque.
+    await fingers.down(0, rightHalf);
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
     await fingers.up(0);
     await expect(stage).toHaveAttribute("data-hero-state", "idle");
   });
@@ -1467,11 +1737,12 @@ test.describe("Koatl — pad táctil", () => {
       expect(menuCancelled).toBe(true);
     }
 
-    // Tocar un botón del pad no le da el foco. Importa en un dispositivo con
-    // pantalla táctil Y teclado: con el foco en un botón, las teclas serían
-    // del botón y el teclado dejaría de mover al héroe.
+    // Tocar un botón del pad no le da el foco: se queda en el escenario.
+    // Importa en un dispositivo con pantalla táctil Y teclado: con el foco en
+    // un botón, las teclas serían del botón y dejarían de mover al héroe.
     const fingers = await createFingers(page);
     await fingers.tap(0, await pointIn(jumpButtonOf(page)));
     await expect(jumpButtonOf(page)).not.toBeFocused();
+    await expect(stageOf(page)).toBeFocused();
   });
 });
