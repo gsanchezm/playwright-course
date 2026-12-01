@@ -11,6 +11,7 @@ import {
   type HeroEffect,
   type HeroSignals,
   type HeroState,
+  type HeroTransition,
 } from "./heroStates";
 
 export type HeroOptions = {
@@ -126,14 +127,22 @@ export function createHero(
     };
   };
 
+  // Cruza una transición: cambia de estado y, si la transición trae efecto, lo aplica.
+  const enter = (
+    transition: HeroTransition,
+    signals: HeroSignals,
+    now: number,
+  ): void => {
+    state = transition.to;
+    stateSince = now;
+    if (!transition.effect) return;
+    effects[transition.effect](signals, now);
+  };
+
   const update = (input: ActionFrame, now: number): void => {
     const signals = readSignals(input, now);
     const transition = nextTransition(state, signals);
-    if (transition) {
-      state = transition.to;
-      stateSince = now;
-      if (transition.effect) effects[transition.effect](signals, now);
-    }
+    if (transition) enter(transition, signals, now);
 
     const rules = HERO_STATES[state];
     const direction =
