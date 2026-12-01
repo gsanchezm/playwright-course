@@ -1,4 +1,7 @@
-import es from "./es.json";
+// El atributo `with { type: "json" }` es la forma estándar de importar JSON en
+// un módulo ES. Vite no lo necesita, pero Node sí: sin él, los tests unitarios
+// (que cargan este archivo directamente en Node) no podrían leer los textos.
+import es from "./es.json" with { type: "json" };
 
 /** Idiomas del módulo Koatl. El resto del sitio sigue solo en español. */
 export type Lang = "es" | "en" | "pt-BR";
