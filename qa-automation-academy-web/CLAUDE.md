@@ -25,27 +25,37 @@ Loop de una sala:
 
 ```
 src/koatl/
-  cartridges.ts     # registro de cartuchos (id, claves i18n, estado), SIN Phaser
-  CartridgePage.tsx # página React que monta/desmonta un cartucho
+  cartridges.ts     # registro de cartuchos (id, claves i18n, estado) y contrato, SIN Phaser
+  CartridgePage.tsx # página React que monta/desmonta un cartucho; cartridge.css es su disposición
   hub/              # página React del estante (ruta /koatl), SIN Phaser: componentes, hub.css,
                     # shelf.ts (derivaciones puras), shelfVariants.tsx (estados como datos), assets/ (WebP)
-  ui/               # piezas compartidas por las páginas de Koatl (KoatlFonts y koatl-fonts.css, sus fuentes de respaldo)
-  engine/           # bootstrap de Phaser (createGame.ts), config.ts, escena base, input, HUD
+  ui/               # piezas compartidas por las páginas de Koatl, SIN Phaser: KoatlFonts y koatl-fonts.css (fuentes de
+                    # respaldo), TouchPad.tsx (pad táctil en DOM), stateAttributes.ts (puente de estado a data-*)
+  engine/           # defineCartridge.ts (ciclo de vida del juego), createGame.ts, integerScale.ts, focusPause.ts, arcade.ts
+                    # y, SIN Phaser: config.ts, input.ts (acciones), events.ts (bus), gameClock.ts (reloj del juego)
   cartridges/
-    fundamentos/    # escenas y entidades del plataformero + index.ts con el contrato
+    fundamentos/    # index.ts (solo declara escenas), config.ts (datos de ajuste), rooms/ (salas como datos),
+                    # hero/ (máquina de estados + fábrica) y las escenas
   content/          # afirmaciones, puzzles, textos del guía — datos TS/JSON
   i18n/             # es.json, en.json, pt-BR.json (solo del módulo Koatl) + t()
-  save/             # progreso en localStorage (hoy solo lectura: progress.ts) + bus de eventos
+  save/             # progreso en localStorage (hoy solo lectura: progress.ts); el bus de eventos vive en engine/events.ts
 ```
 
 Reglas duras:
 
-- **Phaser nunca entra al bundle inicial.** Las rutas `/koatl` y `/koatl/:cartridgeId` se agregan en `App.tsx` con `lazy()` (mismo patrón que `DocsPage`). Phaser se carga con `import()` dinámico solo desde la página del juego. `engine/` y `cartridges/*/` son los únicos lugares que importan `phaser` como valor; el hub, el registro y `CartridgePage` solo pueden usar `import type`. Verificar con `pnpm build` que `phaser` queda en su propio chunk y que `dist/index.html` no lo precarga.
+- **Phaser nunca entra al bundle inicial.** Las rutas `/koatl` y `/koatl/:cartridgeId` se agregan en `App.tsx` con `lazy()` (mismo patrón que `DocsPage`). Phaser se carga con `import()` dinámico solo desde la página del juego. `engine/` y `cartridges/*/` son los únicos lugares que importan `phaser` como valor; el hub, el registro, `ui/` y `CartridgePage` solo pueden usar `import type`. Dentro de `engine/`, los archivos que usa la página (`config.ts`, `input.ts`, `events.ts`, `gameClock.ts`) no importan Phaser, y tampoco los archivos de datos del cartucho (`config.ts`, `rooms/*.ts`), que además leen los tests. Verificar con `pnpm build` que `phaser` queda en su propio chunk y que `dist/index.html` no lo precarga.
 - **Montaje/desmontaje limpio:** `CartridgePage` monta el cartucho en un `useEffect` con bandera `cancelled` (si se desmonta a media descarga no debe quedar un juego huérfano) y en el cleanup llama `unmount()`, que termina en `game.destroy(true)`. Canvas lógico 320×180, `pixelArt: true`, `roundPixels: true`, `Scale.FIT`. Nunca más de un `<canvas>` vivo.
-- **Contrato de cartucho:** cada juego exporta `{ id, mount(container, ctx), unmount() }` con `ctx = { lang, progress }`. El engine no conoce cartuchos concretos: `createGame` recibe las escenas como parámetro.
-- **Progreso desacoplado:** el juego emite eventos (`roomCompleted`, `scalesEarned`, `cartridgeCompleted`); `save/` persiste en `localStorage`. Nada de lógica de desbloqueo dentro de las escenas.
+- **Escala:** sobre `Scale.FIT`, `engine/integerScale.ts` pone un tope al tamaño en pantalla: el mayor múltiplo entero de 320×180 que quepa en el contenedor, siempre que sea 2× o más (`INTEGER_SCALE_MIN`); si no cabe 2×, FIT puro. Se calcula sobre la caja que deja la disposición de la página y se recalcula en cada `RESIZE` (redimensionar, girar). El contenedor que mide Phaser no lleva relleno ni borde.
+- **Contrato de cartucho:** cada juego exporta por default `defineCartridge({ id, scenes })` (`engine/defineCartridge.ts`), que devuelve `{ id, mount(container, ctx), unmount() }` con `ctx = { lang, progress, actions, events }`. Es la única forma de declarar un cartucho: `cartridges/<id>/index.ts` solo declara sus escenas (`scenes` es una función de `ctx`) y el ciclo de vida del juego (crear, destruir, idempotencia) vive en la fábrica, en un closure. El engine no conoce cartuchos concretos.
+- **Progreso desacoplado:** el juego emite eventos por el bus de `engine/events.ts` (hoy solo `state`; `roomCompleted`, `scalesEarned` y `cartridgeCompleted` llegan con la fase de progreso) y `save/` se suscribirá para persistir en `localStorage`. El bus se crea por montaje en `CartridgePage` y llega al juego en `ctx.events`. Nada de lógica de desbloqueo dentro de las escenas.
 - **El contenido pedagógico es dato, no código:** afirmaciones, preguntas, pistas y líneas del guía viven en `content/` e `i18n/`, nunca hardcodeadas en escenas.
-- Input abstraído en `engine/input.ts`: las entidades leen acciones (`left`, `right`, `jump`, `attack`), no teclas. Teclado en escritorio, pad táctil en pantallas táctiles.
+- **Entrada por acciones** (`engine/input.ts`): las entidades leen acciones (`left`, `right`, `jump`, `attack`), nunca teclas ni toques. Hay un estado de acciones por montaje (`createActionState()`, lo crea `CartridgePage` y llega en `ctx.actions`); las fuentes (teclado, pad táctil) lo escriben y el juego saca una foto por cuadro (`sample()`), con `isDown` y `justPressed` (un toque que empieza y acaba entre dos cuadros no se pierde). El mapa tecla → acción es `KEY_BINDINGS` (por `event.code`): ← → y A D para moverse, Espacio (alias ↑ y W) para saltar, J (alias X) para atacar. Phaser no escucha teclado, ratón ni toques (`input` desactivado en `createGame`).
+  - Las teclas mapeadas llevan `preventDefault` mientras el juego está montado (también en la autorrepetición). Se ignoran, sin cancelarlas, con Ctrl/Alt/Meta y cuando el foco está en un campo editable o en un control interactivo: la lista es el dato `KEYBOARD_PASSTHROUGH_SELECTORS`. Soltar una tecla nunca se filtra.
+  - Al perder el foco o dejar de verse la pestaña (`engine/focusPause.ts`) se sueltan todas las acciones y el juego se pausa; al volver, reanuda.
+- **Tiempo de juego:** lo que dura "unos milisegundos" (haz, enfriamiento, coyote time, buffer de salto) se mide con `engine/gameClock.ts`, que avanza con el delta de cada cuadro y se detiene en pausa. Nunca con `Date.now()` ni con `scene.time.now`.
+- **Puente de estado:** Playwright no ve dentro del canvas. El cartucho emite `state` (un registro plano) y `CartridgePage` lo refleja en atributos `data-*` del contenedor del canvas con `ui/stateAttributes.ts`: por ref directo al DOM, solo cuando cambia el valor, sin `setState` por cuadro. Hoy: `data-game` (`running`/`paused`), `data-hero-state`, `data-hero-state-since` (instante del reloj del juego en que entró al estado; solo cambia con el estado), `data-hero-x`, `data-hero-y` y `data-camera-x`. El engine no toca el DOM y la página no sabe qué es un héroe.
+- **Disposición de la página del juego** (`cartridge.css`, sin JavaScript): rejilla a ventana completa con barra, escenario, zona de texto y pad. La zona de texto pedagógico se reserva en toda disposición donde quepa (96 px de alto mínimo: con ratón bajo el canvas a partir de 504 px de alto de ventana; en táctil vertical, entre el canvas y el pad). El pad táctil es DOM (`ui/TouchPad.tsx`), visible solo con `(pointer: coarse)`: en vertical va abajo y en horizontal a los lados del canvas. No se fuerza ninguna orientación.
+- **Datos, no código:** las salas (`rooms/*.ts`), los valores de ajuste del héroe (`HERO_TUNING` en el `config.ts` del cartucho) y la máquina de estados (`hero/heroStates.ts`, transiciones en una tabla) son datos. Las escenas extienden `Phaser.Scene` porque el framework lo exige, pero se dejan delgadas: delegan en fábricas.
 
 ## Convivencia con la academia
 
@@ -116,6 +126,8 @@ Aplican a todo el código de Koatl:
 - Los tests Playwright de `/koatl` se escriben con intención didáctica: servirán como material del cartucho Gradius.
 - `tests/e2e/koatl.spec.ts` incluye un guardián de bundle (ni Phaser ni las fuentes de Koatl se piden en `/` ni en `/docs`; Phaser sí en `/koatl/:id` y las fuentes sí en `/koatl`) y un ida y vuelta hub ↔ cartucho que comprueba un solo canvas y cero `pageerror`. No deben depender del hash del chunk.
 - La suite corre siempre contra un build recién hecho: el `webServer` de Playwright ejecuta `pnpm build && pnpm preview` y no reutiliza un servidor ya abierto (el puerto 4173 debe estar libre).
+- Los tests del juego leen el puente de estado (`data-*`), nunca píxeles, y comparan en tiempo de juego (`data-hero-state-since`) contra los datos de ajuste que importan de `src/`. Los estados que duran poco se graban con un `MutationObserver` dentro de la página. Sin `waitForTimeout`: para probar que algo NO pasa se usa un salto en el sitio como reloj del juego.
+- El pad se prueba en el proyecto `mobile-chrome` con dedos por CDP (`Input.dispatchTouchEvent`): en `touchStart`/`touchMove` la lista son todos los dedos en pantalla; en `touchEnd`, solo los que se levantan. El foco se simula con `window.dispatchEvent(new Event("blur"))`.
 - Los estados del estante se prueban sembrando `localStorage` con `addInitScript`; las cadenas largas, alargando los textos un 30 % en el DOM (pseudo-localización) a 393 y 1440 px.
 - Saltos de layout: un test retiene las imágenes con `page.route` y comprueba que las tarjetas miden lo mismo antes y después de que lleguen.
 
@@ -137,7 +149,8 @@ Aplican a todo el código de Koatl:
 - 2026-11-30 — Alias a `phaser.esm.min.js` para reducir el chunk del motor: pospuesto a la fase de optimización.
 - 2026-11-30 — El texto pedagógico y la UI (afirmaciones, guía, HUD, mini-editor) son DOM sobre el canvas; el canvas solo dibuja el mundo del juego.
 - 2026-11-30 — Ningún texto de la tarjeta de cartucho baja de 11 px. Si un texto no cabe, crece la tarjeta; no se encoge el texto. Quedó en 432 px de ancho con base 16.25 px (en móvil ocupa todo el ancho de la pantalla).
-- 2026-11-30 — El mínimo de 11 px vale para todo el texto del hub, no solo la tarjeta: etiquetas, nombres de logro y número del anillo. Si no cabe, crece el elemento (el anillo mide 52 px para que quepa "100"). Lo vigila un test que recorre los nodos de texto visibles.
+- 2026-11-30 — El mínimo de 11 px vale para todo el texto del hub, no solo la tarjeta: etiquetas, nombres de logro y número del anillo. Si no cabe, crece el elemento. Lo vigila un test que recorre los nodos de texto visibles.
+- 2026-12-01 — El anillo del hub muestra el número y, en una segunda línea, el signo "%"; mide 56 px para que quepan "100" y "%" a 11 px (sustituye a los 52 px de la fase 2, que solo alojaban el número).
 - 2026-11-30 — Estante en móvil: pila vertical, una tarjeta por fila a ancho completo. Sin carrusel: todos los cartuchos se alcanzan con el scroll de la página.
 - 2026-11-30 — Los estilos del hub van en `src/koatl/hub/hub.css` (clases `k-*` con tokens vía `theme()`), no en utilidades de Tailwind.
 - 2026-11-30 — La franja de texto de la etiqueta tiene tope del 50 % de la ventana: siempre se ve al menos la mitad del arte.
@@ -145,7 +158,19 @@ Aplican a todo el código de Koatl:
 - 2026-11-30 — Fuentes de Koatl por `<link>` a Google Fonts desde `KoatlFonts`, sin dependencias y con `display=swap`.
 - 2026-11-30 — Progreso: un solo tipo (`CartridgeProgress`), clave `koatl:progress:v1`, forma `{ cartridges: { [id]: { completedRooms, scales, completed } } }`. Estado del estante: bloqueado → completado → en progreso → disponible.
 - 2026-11-30 — El anillo del hub mide cartuchos completados sobre el total.
+- 2026-12-01 — `defineCartridge({ id, scenes })` es la única forma de declarar un cartucho; no hay juego guardado en variables de módulo.
+- 2026-12-01 — Contrato de entrada por acciones: las entidades leen `left`, `right`, `jump` y `attack` de una foto por cuadro; teclas con alias (flechas y WASD, Espacio/↑/W, J/X).
+- 2026-12-01 — Con el foco en un campo editable o en un control interactivo (`button`, `a`, `select`, `summary`), las teclas mapeadas son del control: Espacio y Enter siguen activando botones y enlaces.
+- 2026-12-01 — Puente de estado por `data-*`, escrito por ref y solo cuando cambia el valor. Incluye el instante de juego en que se entró al estado (`data-hero-state-since`) para que los tests comparen en tiempo de juego, no real.
+- 2026-12-01 — El bus de eventos vive en `engine/events.ts`, no en `save/`; `save/` será un suscriptor más.
+- 2026-12-01 — Orientación libre con disposición por orientación; no se fuerza ni se bloquea ninguna.
+- 2026-12-01 — La zona de texto pedagógico se reserva en toda disposición donde quepa, también en escritorio (bajo el canvas), con 96 px de alto mínimo. La escala entera se calcula sobre lo que queda: 4× a 1440×900 y 3× a 1366×768 de ventana.
+- 2026-12-01 — Pad táctil: la dirección es una sola zona (la acción sale de la posición del dedo respecto al centro, así que deslizar cambia de sentido); saltar y atacar son botones independientes.
+- 2026-12-01 — Las escenas extienden `Phaser.Scene` (lo exige el framework) y se dejan delgadas; todo lo demás va por composición.
+- 2026-12-01 — Sensación del héroe: control en el aire, salto más corto al soltar pronto, coyote time y buffer de salto (90 ms cada uno), un salto y un ataque por pulsación; el ataque en el suelo planta al héroe y en el aire conserva el impulso. Todos los valores son datos (`HERO_TUNING`).
 
 ## Límites conocidos
 
+- El pad táctil solo se ha probado en Chromium con emulación táctil (dedos por CDP). En Safari de iPhone quedan por probar a mano: `-webkit-touch-callout`, la lupa y la selección al mantener el dedo, el gesto de retroceso desde el borde izquierdo (la zona de dirección vive ahí), la captura del puntero al salirse del control, las zonas seguras y `100dvh` con la barra del navegador.
+- Con el juego en pausa por pérdida de foco, Phaser no vuelve a medir su contenedor por su cuenta; sí lo hace al redimensionar la ventana o girar el dispositivo.
 - Por debajo de 393 px de ancho, las cadenas un 30 % más largas no caben en la franja de texto de la tarjeta (pasa del tope del 50 %). Los textos reales en español sí caben hasta 320 px. Se vuelve a medir con los textos reales de `en` y `pt-BR` en la fase de i18n.
