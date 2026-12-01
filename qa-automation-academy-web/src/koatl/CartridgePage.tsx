@@ -14,6 +14,7 @@ import {
   selectCartridgeProgress,
 } from "@/koatl/save/progress";
 import { createStateAttributes } from "@/koatl/ui/stateAttributes";
+import { TextZone } from "@/koatl/ui/TextZone";
 import { TouchPad } from "@/koatl/ui/TouchPad";
 // Estilos de la página: Vite los saca a un CSS propio que solo baja con esta ruta.
 import "./cartridge.css";
@@ -72,6 +73,9 @@ export default function CartridgePage() {
   // Un estado de acciones por montaje de la página. Lo escriben el teclado y
   // el pad táctil; lo lee el juego. Llega a todos por parámetro.
   const [actions] = useState(createActionState);
+  // Y un bus de eventos por montaje. El juego emite por él; lo escuchan el
+  // puente de estado (abajo) y la zona de texto, que es un componente aparte.
+  const [events] = useState(() => createEventBus<KoatlEvents>());
 
   const meta = findCartridge(cartridgeId);
   const loader =
@@ -91,7 +95,6 @@ export default function CartridgePage() {
     // Puente de estado: el juego publica por el bus y aquí se refleja en
     // atributos data-* del contenedor. Va por ref directo al DOM, sin setState:
     // el juego publica en cada cuadro y la página no debe renderizarse con él.
-    const events = createEventBus<KoatlEvents>();
     const attributes = createStateAttributes(container);
     cleanups.push(events.on("state", attributes.write), attributes.clear);
 
@@ -132,12 +135,21 @@ export default function CartridgePage() {
       // En orden inverso al de apertura: lo último que se abrió se cierra primero.
       cleanups.reverse().forEach((cleanup) => cleanup());
     };
-  }, [loader, actions]);
+  }, [loader, actions, events]);
 
   // Id desconocido o cartucho bloqueado: de vuelta al estante.
   if (!meta || !loader) return <Navigate to="/koatl" replace />;
 
   const notice = STATUS_NOTICES.get(status);
+
+  // "Profundizar" abre la lección en otra pestaña. El foco vuelve al
+  // escenario en ese mismo clic: si se quedara en el enlace, al regresar a
+  // esta pestaña las teclas serían del enlace (Espacio o Enter volverían a
+  // abrir la lección) y no del juego.
+  const returnFocusToStage = (): void => {
+    const stage = containerRef.current;
+    if (stage) focusStage(stage);
+  };
 
   // La disposición (qué va arriba, abajo o a los lados, y si hay pad) la decide
   // cartridge.css con media queries; aquí solo se declaran las piezas.
@@ -172,8 +184,15 @@ export default function CartridgePage() {
           </p>
         )}
       </main>
-      {/* Reservada para el texto pedagógico (afirmaciones, guía) de las fases siguientes. */}
-      <div className="k-play__text" data-testid="koatl-text-zone" />
+      {/*
+        Texto pedagógico y marcador, en DOM. `key`: al cambiar de cartucho, la
+        zona empieza de cero en vez de arrastrar lo último que mostró.
+      */}
+      <TextZone
+        key={meta.id}
+        events={events}
+        onLessonOpened={returnFocusToStage}
+      />
       <TouchPad actions={actions} />
     </div>
   );

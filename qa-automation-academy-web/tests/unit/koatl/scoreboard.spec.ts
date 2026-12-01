@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import {
   EMPTY_SCOREBOARD,
+  SCOREBOARD_EVENTS,
   SCOREBOARD_UPDATES,
   type Scoreboard,
 } from "@/koatl/ui/scoreboard";
@@ -19,6 +20,14 @@ const MID_GAME: Scoreboard = { health: { hp: 2, maxHp: 3 }, scales: 2 };
 test.describe("Marcador — antes de que el juego diga nada", () => {
   test("no hay vida que mostrar y las escamas están a cero", () => {
     expect(EMPTY_SCOREBOARD).toEqual({ health: undefined, scales: 0 });
+  });
+
+  // La zona de texto se suscribe a la lista SCOREBOARD_EVENTS: un evento con
+  // función pero fuera de la lista nunca llegaría al marcador.
+  test("la lista de eventos a escuchar y la tabla de funciones coinciden", () => {
+    expect([...SCOREBOARD_EVENTS].sort()).toEqual(
+      Object.keys(SCOREBOARD_UPDATES).sort(),
+    );
   });
 });
 

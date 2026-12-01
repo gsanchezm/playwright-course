@@ -15,8 +15,14 @@ export type Scoreboard = {
 
 export const EMPTY_SCOREBOARD: Scoreboard = { health: undefined, scales: 0 };
 
-/** Los eventos del bus que cambian el marcador. */
-export type ScoreboardEvent = "heroHealth" | "scalesEarned" | "roomReset";
+/** Los eventos del bus que cambian el marcador: quien lo pinta se suscribe a estos. */
+export const SCOREBOARD_EVENTS = [
+  "heroHealth",
+  "scalesEarned",
+  "roomReset",
+] as const;
+
+export type ScoreboardEvent = (typeof SCOREBOARD_EVENTS)[number];
 
 type ScoreboardUpdates = {
   readonly [Type in ScoreboardEvent]: (

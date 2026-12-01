@@ -9,15 +9,25 @@
  *
  *   bar    barra superior (volver al estante)
  *   stage  el canvas del juego: se queda con el espacio que sobra
- *   text   zona reservada para el texto pedagógico de las fases siguientes
+ *   text   zona de texto pedagógico: afirmación, veredicto y marcador
  *   move   pad táctil: zona de dirección
  *   actions pad táctil: botones de acción
  *
- * Qué piezas hay y dónde van lo deciden media queries, sin JavaScript:
+ * Qué piezas hay y dónde van lo deciden media queries, sin JavaScript. La zona
+ * de texto se ve SIEMPRE, y nunca va encima del canvas (no puede tapar al
+ * héroe). Hay dos formas de colocarla:
  *
- *   puntero fino (ratón)      bar / stage / text
+ *   apilada  con alto de sobra (504 px o más) y en táctil vertical: la barra
+ *            arriba y la zona de texto bajo el canvas.
+ *   franja   en ventanas bajas (un móvil en horizontal): no cabe otra fila bajo
+ *            el canvas, así que la zona sube a la fila de la barra y comparte
+ *            con ella una franja arriba.
+ *
+ *   puntero fino (ratón)      bar / stage / text        (bajo: franja / stage)
  *   táctil en vertical        bar / stage / text / move + actions
- *   táctil en horizontal      bar / move + stage + actions (y text debajo si cabe)
+ *   táctil en horizontal      franja / move + stage + actions
+ *                             (con alto de sobra: bar / move + stage + actions,
+ *                              y text bajo el canvas, entre los pads)
  *
  * No se fuerza ninguna orientación: al girar el dispositivo cambia la rejilla.
  * El juego calcula su escala sobre la caja "stage" que resulte (engine/integerScale.ts).
@@ -26,27 +36,46 @@
 .k-play {
   /* --- Datos de la disposición --- */
   --k-bar: 48px;
+  /* En la franja, la barra es más baja: debajo de ella va el marcador. */
+  --k-bar-short: 32px;
   /*
-   * Alto mínimo de la zona de texto: cuatro líneas de 14 px con interlineado
-   * 1.5 (84 px) más 12 px de aire. Es lo que ocupa una afirmación de ~120
-   * caracteres, alargada un 30 % al traducirla, en un móvil de 393 px.
+   * Zona de texto: alto FIJO en cada disposición. No crece con el texto: si lo
+   * hiciera, el canvas cambiaría de tamaño cada vez que se revela una
+   * afirmación. Cada alto está medido para el peor texto posible: los límites
+   * de content/claims.ts (90 caracteres la afirmación, 120 la explicación) más
+   * el 30 % que puede alargarlos una traducción. Lo vigila el test e2e "zona
+   * de texto en cada disposición".
+   *
+   *   --k-text-zone        apilada, bajo el canvas. 132 px: marcador, dos
+   *                        líneas de afirmación y tres de explicación. Con
+   *                        ratón y ventana ancha baja a 96 px (ver abajo). En
+   *                        táctil vertical es un mínimo: la zona se queda con
+   *                        todo el alto que sobra.
+   *   --k-text-zone-short  en la franja: dos líneas de afirmación y tres de
+   *                        explicación, con letra un punto menor.
    */
-  --k-text-zone-min: 96px;
+  --k-text-zone: 132px;
+  --k-text-zone-short: 96px;
+  /* Ancho mínimo del bloque izquierdo de la franja: volver, marcador y enlace. */
+  --k-top-side: 172px;
   /* Lado de un botón del pad: nunca menos de 56 px (el mínimo táctil es 48). */
   --k-pad-key: clamp(56px, 18vw, 72px);
   --k-pad-gap: 12px;
   --k-pad-inset: 16px;
   /* Franja del pad en vertical: el botón, su aire y la zona segura del móvil. */
   --k-pad-row: calc(var(--k-pad-key) + 2 * var(--k-pad-inset) + env(safe-area-inset-bottom, 0px));
+  /* Ancho de las dos columnas del pad en horizontal: tres botones y su aire. */
+  --k-pad-columns: calc(3 * var(--k-pad-key) + 2 * var(--k-pad-gap) + 2 * var(--k-pad-inset));
   /* Alto de la ventana. dvh descuenta la barra del navegador móvil cuando se ve. */
   --k-viewport: 100vh;
   --k-bevel: polygon(6px 0, calc(100% - 6px) 0, 100% 6px, 100% calc(100% - 6px), calc(100% - 6px) 100%, 6px 100%, 0 calc(100% - 6px), 0 6px);
 
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  grid-template-rows: var(--k-bar) minmax(0, 1fr);
+  /* Por defecto, la franja: es la disposición de las ventanas bajas. */
+  grid-template-rows: var(--k-text-zone-short) minmax(0, 1fr);
   grid-template-areas:
-    "bar"
+    "top"
     "stage";
   height: var(--k-viewport);
   overflow: hidden;
@@ -61,11 +90,27 @@
   }
 }
 
+/*
+ * Con ratón y ventana ancha, las líneas son largas y el peor texto cabe en
+ * menos alto: la afirmación en una línea y la explicación en dos. Con 96 px el
+ * canvas conserva sus escalas enteras (4× a 1440×900, 3× a 1366×768).
+ */
+@media (pointer: fine) and (min-width: 1200px) {
+  .k-play {
+    --k-text-zone: 96px;
+  }
+}
+
 /* ============ Barra superior ============ */
+/* En la franja ocupa la esquina de arriba a la izquierda, sobre el marcador. */
 .k-play__bar {
-  grid-area: bar;
+  grid-area: top;
+  align-self: start;
+  justify-self: start;
+  z-index: 1;
   display: flex;
   align-items: center;
+  height: var(--k-bar-short);
   padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
 }
 
@@ -73,6 +118,7 @@
   font-size: 12px;
   color: theme(colors.koatl.muted);
   text-decoration: none;
+  white-space: nowrap;
 }
 
 .k-play__back:hover {
@@ -147,29 +193,174 @@
 }
 
 /* ============ Zona de texto pedagógico ============ */
-/* Hoy está vacía: solo reserva el sitio. Se muestra donde quepa (ver abajo). */
+/*
+ * Tres piezas: el marcador (score), la región viva con la afirmación y su
+ * veredicto (live) y el enlace a la lección (more). Es DOM, no canvas: se lee
+ * con un lector de pantalla, se traduce y se mide.
+ *
+ * En la franja (lo de aquí; la disposición apilada está más abajo) hay dos
+ * columnas. A la izquierda, bajo el enlace de volver, el marcador y el enlace
+ * a la lección; a la derecha, con todo el ancho que queda, el texto.
+ */
 .k-play__text {
-  grid-area: text;
-  display: none;
+  grid-area: top;
+  display: grid;
+  grid-template-columns: minmax(var(--k-top-side), max-content) minmax(0, 1fr);
+  /* La primera fila de la izquierda es el hueco del enlace de volver. */
+  grid-template-rows: var(--k-bar-short) auto minmax(0, 1fr);
+  grid-template-areas:
+    ".     live"
+    "score live"
+    "more  live";
+  column-gap: 16px;
+  min-width: 0;
   min-height: 0;
   overflow: hidden;
+  padding-block: 4px;
+  padding-inline: max(16px, env(safe-area-inset-left, 0px)) max(16px, env(safe-area-inset-right, 0px));
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.k-text__score {
+  grid-area: score;
+  margin: 0;
+  color: theme(colors.koatl.muted);
+  white-space: nowrap;
+}
+
+.k-text__live {
+  grid-area: live;
+  min-width: 0;
+  min-height: 0;
+}
+
+.k-text__claim,
+.k-text__hint,
+.k-text__verdict {
+  margin: 0;
+}
+
+.k-text__claim {
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.k-text__hint {
+  color: theme(colors.koatl.muted);
 }
 
 /*
- * Cabe cuando hay sitio para la barra, la zona y el canvas a 2×:
- * 48 + 96 + 360 = 504 px de alto. (Una media query no admite var().)
+ * La pista inicial nombra el control con el que se ataca: la tecla o el botón
+ * del pad. Las dos frases están en el DOM y esta media query elige una, igual
+ * que elige si se pinta el pad: sin detección por JavaScript.
  */
-@media (min-height: 504px) {
+.k-text__hint-touch {
+  display: none;
+}
+
+@media (pointer: coarse) {
+  .k-text__hint-keys {
+    display: none;
+  }
+
+  .k-text__hint-touch {
+    display: inline;
+  }
+}
+
+/*
+ * El veredicto no depende solo del color: lleva su palabra ("Verdad" o
+ * "Mito"). El color la refuerza con los semánticos del proyecto. El recuadro
+ * es un outline para que no cambie el alto de la línea.
+ */
+.k-text__label {
+  margin-inline: 3px 10px;
+  padding-inline: 3px;
+  outline: 1px solid currentColor;
+  outline-offset: 1px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.k-text__verdict[data-verdict="true"] .k-text__label {
+  color: theme(colors.koatl.pass);
+}
+
+.k-text__verdict[data-verdict="myth"] .k-text__label {
+  color: theme(colors.koatl.fail);
+}
+
+.k-text__more {
+  grid-area: more;
+  align-self: start;
+  justify-self: start;
+  color: theme(colors.koatl.turquoise);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  white-space: nowrap;
+}
+
+.k-text__more:hover {
+  color: theme(colors.koatl.gold-light);
+}
+
+.k-text__more:focus-visible {
+  outline: 2px solid theme(colors.koatl.gold-light);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+/*
+ * Disposición apilada: con alto para la barra, la zona y el canvas (a partir
+ * de 504 px de alto de ventana) y siempre en táctil vertical. La barra vuelve a
+ * su fila y la zona de texto va bajo el canvas, a todo el ancho: el marcador y
+ * el enlace en una línea, y debajo el texto. (Una media query no admite var().)
+ */
+@media (min-height: 504px), (pointer: coarse) and (orientation: portrait) {
   .k-play {
-    grid-template-rows: var(--k-bar) minmax(0, 1fr) var(--k-text-zone-min);
+    grid-template-rows: var(--k-bar) minmax(0, 1fr) var(--k-text-zone);
     grid-template-areas:
       "bar"
       "stage"
       "text";
   }
 
+  .k-play__bar {
+    grid-area: bar;
+    align-self: stretch;
+    justify-self: stretch;
+    height: auto;
+  }
+
   .k-play__text {
-    display: block;
+    grid-area: text;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows: auto minmax(0, 1fr);
+    grid-template-areas:
+      "score more"
+      "live  live";
+    padding-block: 6px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+
+  .k-text__score {
+    font-size: 12px;
+    line-height: 20px;
+    white-space: normal;
+  }
+
+  .k-text__claim {
+    font-size: 14px;
+    line-height: 20px;
+  }
+
+  .k-text__more {
+    justify-self: end;
+    font-size: 12px;
+    line-height: 20px;
   }
 }
 
@@ -270,18 +461,14 @@
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-rows:
       var(--k-bar)
-      min(56.25vw, calc(var(--k-viewport) - var(--k-bar) - var(--k-text-zone-min) - var(--k-pad-row)))
-      minmax(var(--k-text-zone-min), 1fr)
+      min(56.25vw, calc(var(--k-viewport) - var(--k-bar) - var(--k-text-zone) - var(--k-pad-row)))
+      minmax(var(--k-text-zone), 1fr)
       var(--k-pad-row);
     grid-template-areas:
       "bar bar bar"
       "stage stage stage"
       "text text text"
       "move . actions";
-  }
-
-  .k-play__text {
-    display: block;
   }
 
   .k-pad__move,
@@ -302,13 +489,22 @@
 /*
  * Táctil en horizontal: el pad a los lados del canvas, abajo, donde caen los
  * pulgares. Los botones de acción van en columna para robarle menos ancho al
- * canvas. La zona de texto solo aparece si la altura da para ella (tabletas).
+ * canvas. Arriba, la franja con la barra y la zona de texto.
+ *
+ * Alto de la franja: con el pad a los lados, el canvas (16:9) no puede pasar
+ * de cierto alto por mucho que sobre: lo limita el ancho que le dejan las
+ * columnas del pad. Todo el alto que el canvas no puede usar se lo queda la
+ * franja; en un móvil estrecho son bastantes más píxeles que el mínimo, y ahí
+ * es donde el texto necesita más líneas.
  */
 @media (pointer: coarse) and (orientation: landscape) {
   .k-play {
     grid-template-columns: auto minmax(0, 1fr) auto;
+    grid-template-rows:
+      max(var(--k-text-zone-short), calc(var(--k-viewport) - (100vw - var(--k-pad-columns)) * 0.5625))
+      minmax(0, 1fr);
     grid-template-areas:
-      "bar bar bar"
+      "top top top"
       "move stage actions";
   }
 
@@ -328,8 +524,10 @@
   }
 }
 
+/* Con alto de sobra (una tableta): apilada, y la zona de texto entre los pads. */
 @media (pointer: coarse) and (orientation: landscape) and (min-height: 504px) {
   .k-play {
+    grid-template-rows: var(--k-bar) minmax(0, 1fr) var(--k-text-zone);
     grid-template-areas:
       "bar bar bar"
       "move stage actions"
