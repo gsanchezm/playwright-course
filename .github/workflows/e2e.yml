@@ -1,0 +1,83 @@
+# Suite e2e de la web (Playwright) en cada pull request que la toque.
+#
+# Corre en Actions para que el resultado no dependa de la máquina de quien abre
+# el PR (memoria libre, puerto ocupado, fuentes instaladas). El informe HTML se
+# sube siempre como artefacto: cuando la suite falla es cuando más falta hace.
+name: e2e
+
+on:
+  pull_request:
+    paths:
+      - "qa-automation-academy-web/**"
+      # También este archivo: si no, un cambio al workflow se fusionaría sin probar.
+      - ".github/workflows/e2e.yml"
+
+# Un push nuevo al mismo PR cancela la corrida anterior: solo importa el último commit.
+concurrency:
+  group: e2e-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  playwright:
+    name: Playwright
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: qa-automation-academy-web
+    steps:
+      - uses: actions/checkout@v7
+
+      # La versión de pnpm sale del campo packageManager de package.json.
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: qa-automation-academy-web/package.json
+
+      # cache: pnpm guarda el almacén de paquetes, con el lockfile como clave.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: qa-automation-academy-web/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # Los navegadores pesan cientos de MB y solo cambian con la versión de
+      # Playwright: esa versión es la clave de su caché.
+      - name: Read the Playwright version
+        id: playwright
+        run: echo "version=$(pnpm exec playwright --version | cut -d' ' -f2)" >> "$GITHUB_OUTPUT"
+
+      - name: Cache the Playwright browsers
+        id: browsers
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}-chromium
+
+      - name: Install Chromium with its system dependencies
+        if: steps.browsers.outputs.cache-hit != 'true'
+        run: pnpm exec playwright install --with-deps chromium
+
+      # Con el navegador en caché siguen faltando las librerías del sistema:
+      # esas no se guardan, vienen (o no) con la imagen del runner.
+      - name: Install the system dependencies of the cached Chromium
+        if: steps.browsers.outputs.cache-hit == 'true'
+        run: pnpm exec playwright install-deps chromium
+
+      # playwright.config.ts construye la web y la sirve antes de probar.
+      - name: Run the e2e suite
+        run: pnpm test:e2e
+
+      - name: Upload the HTML report
+        # Con la suite en rojo también; solo se salta si se canceló la corrida.
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-report
+          path: qa-automation-academy-web/playwright-report/
+          retention-days: 14
