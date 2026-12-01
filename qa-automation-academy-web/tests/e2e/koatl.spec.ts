@@ -1,4 +1,4 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect, type Locator, type Page } from "@playwright/test";
 
 // Koatl es la capa gamificada de la academia: un hub con estante de cartuchos
 // (/koatl) y un juego por cartucho (/koatl/:id).
@@ -83,7 +83,7 @@ test.describe("Koatl — hub", () => {
       page.getByRole("img", { name: "Koatl", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("heading", { level: 1, name: "Estante de cartuchos" }),
+      page.getByRole("heading", { level: 1, name: "Elige tu cartucho" }),
     ).toBeVisible();
 
     await expect(shelfOf(page).getByRole("listitem")).toHaveCount(2);
@@ -105,10 +105,13 @@ test.describe("Koatl — hub", () => {
       page.getByRole("link", { name: "Empezar", exact: true }),
     ).toHaveAttribute("href", "/koatl/fundamentos");
 
-    // Anillo: cartuchos completados sobre el total. Vitrina: tres logros vacíos.
-    await expect(
-      page.getByRole("img", { name: /Progreso total: 0 %/ }),
-    ).toBeVisible();
+    // Anillo: cartuchos completados sobre el total, con el signo de porcentaje
+    // en una segunda línea. Mide 56 px para que quepan las dos a 11 px.
+    const ring = page.getByRole("img", { name: /Progreso total: 0 %/ });
+    await expect(ring).toBeVisible();
+    await expect(ring).toHaveText("0%");
+    expect(await ring.boundingBox()).toMatchObject({ width: 56, height: 56 });
+    // Vitrina: tres logros vacíos.
     await expect(
       page.getByRole("list", { name: "Logros" }).getByRole("listitem"),
     ).toHaveCount(3);
@@ -117,6 +120,10 @@ test.describe("Koatl — hub", () => {
     const main = page.getByRole("main");
     await expect(main).toContainText("2 cartuchos");
     await expect(main).not.toContainText(/nivel 7|null pointer|\bXP\b/i);
+    // Un contador en cero no informa de nada: no se pinta. toContainText lee
+    // también el texto oculto por CSS, así que esto comprueba que ni siquiera
+    // está en el DOM (en móvil esos contadores existen, pero ocultos).
+    await expect(main).not.toContainText(/\b0 (completados|en progreso)/);
   });
 
   test("un cartucho bloqueado o inexistente vuelve al estante", async ({
@@ -142,6 +149,7 @@ test.describe("Koatl — estados del estante", () => {
       shell: /cart-available-/,
       ring: /Progreso total: 0 %/,
       counter: "1 en progreso",
+      zeroCounter: "0 completados",
       cta: "Continuar misión",
     },
     {
@@ -152,6 +160,7 @@ test.describe("Koatl — estados del estante", () => {
       shell: /cart-complete-/,
       ring: /Progreso total: 50 %/,
       counter: "1 completado",
+      zeroCounter: "0 en progreso",
       // Completado y sin más cartuchos abiertos: no hay nada que continuar.
       cta: null,
     },
@@ -176,6 +185,10 @@ test.describe("Koatl — estados del estante", () => {
 
       await expect(page.getByRole("img", { name: scenario.ring })).toBeVisible();
       await expect(page.getByRole("main")).toContainText(scenario.counter);
+      // El otro contador vale cero: no aparece.
+      await expect(page.getByRole("main")).not.toContainText(
+        scenario.zeroCounter,
+      );
 
       const cta = page.getByRole("link", {
         name: /^(Continuar misión|Empezar)$/,
@@ -193,6 +206,28 @@ test.describe("Koatl — estados del estante", () => {
     const fortaleza = cardOf(page, "Fortaleza");
     await expect(fortaleza).toContainText("Bloqueado");
     await expect(fortaleza.getByRole("link")).toHaveCount(0);
+  });
+
+  test("en un cartucho bloqueado los rombos de nivel también van desaturados", async ({
+    page,
+  }) => {
+    await page.goto("/koatl");
+    // Los rombos son un solo elemento con rol img: "Nivel 1 de 5".
+    const pipsOf = (name: string) =>
+      cardOf(page, name).getByRole("img", { name: /^Nivel \d de \d$/ });
+    const filterOf = (element: Locator) =>
+      element.evaluate((node) => getComputedStyle(node).filter);
+
+    // Control: en un cartucho disponible los rombos conservan su oro.
+    await expect(pipsOf("Fundamentos")).toBeVisible();
+    expect(await filterOf(pipsOf("Fundamentos"))).toBe("none");
+
+    // Bloqueado: exactamente el mismo filtro que el arte de la etiqueta. El
+    // arte es decorativo (sin rol accesible): se localiza por su clase.
+    const lockedArt = cardOf(page, "Fortaleza").locator(".k-cart__art");
+    const lockedFilter = await filterOf(pipsOf("Fortaleza"));
+    expect(lockedFilter).toContain("grayscale(1)");
+    expect(lockedFilter).toBe(await filterOf(lockedArt));
   });
 
   // Lo que hay en localStorage no es de fiar: puede estar corrupto, venir de
@@ -483,8 +518,9 @@ test.describe("Koatl — cadenas largas", () => {
             node.data = elongate(node.data.trim());
           });
         // El número del anillo no tiene letras que alargar: su peor caso es el
-        // valor más ancho que puede mostrar.
-        document.querySelector(".k-ring__value")!.textContent = "100";
+        // valor más ancho que puede mostrar. Solo se cambia el número: el signo
+        // de porcentaje va en su propia línea y tiene que seguir ahí.
+        document.querySelector(".k-ring__number")!.textContent = "100";
       });
 
       await testInfo.attach(`hub-${scenario.title}-largo`, {
@@ -568,6 +604,10 @@ test.describe("Koatl — cadenas largas", () => {
         );
         if (farthestCorner > innerRadius + TOLERANCE) {
           found.push(`el número del anillo ("${numberRange.toString()}") toca los segmentos`);
+        }
+        // Lo medido tiene que ser el bloque entero: número y signo, dos líneas.
+        if (numberRange.toString() !== "100%") {
+          found.push(`el anillo debería decir "100%" y dice "${numberRange.toString()}"`);
         }
 
         return found;

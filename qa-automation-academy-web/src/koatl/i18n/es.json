@@ -1,6 +1,6 @@
 {
   "hub.logoAlt": "Koatl",
-  "hub.intro.title": "Estante de cartuchos",
+  "hub.intro.title": "Elige tu cartucho",
   "hub.intro.body": "Cada cartucho es una ruta. Completa sus lecciones para ganar escamas y desbloquear al jefe.",
   "hub.intro.continue": "Continuar misión",
   "hub.intro.start": "Empezar",
@@ -17,6 +17,7 @@
   "hub.state.done": "Completado",
   "hub.level": "Nivel {level} de {max}",
   "hub.ring.label": "Progreso total: {percent} %. {done} de {total} cartuchos completados.",
+  "hub.ring.unit": "%",
   "hub.achievements.title": "Logros",
   "hub.achievements.lockedName": "???",
   "hub.achievements.lockedLabel": "Logro bloqueado",

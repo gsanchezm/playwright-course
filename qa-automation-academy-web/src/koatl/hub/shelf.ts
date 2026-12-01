@@ -1,7 +1,7 @@
 // Derivaciones del estante: funciones puras, sin React ni almacenamiento.
 // Entran datos (registro + progreso) y salen datos listos para pintar.
 import type { CartridgeId, CartridgeMeta } from "@/koatl/cartridges";
-import type { MessageKey } from "@/koatl/i18n";
+import type { MessageKey, PluralKey } from "@/koatl/i18n";
 import {
   selectCartridgeProgress,
   type CartridgeProgress,
@@ -61,6 +61,38 @@ export function summarizeShelf(shelf: readonly ShelfEntry[]): ShelfSummary {
     done: countState(shelf, "done"),
     inProgress: countState(shelf, "progress"),
   };
+}
+
+/** El total va siempre a la vista; los demás, solo donde hay sitio. */
+export type ShelfCounterPriority = "primary" | "secondary";
+
+export type ShelfCounter = {
+  /** Raíz del mensaje con plural (`<raíz>.one` / `<raíz>.other`). */
+  readonly key: PluralKey;
+  readonly count: number;
+  readonly priority: ShelfCounterPriority;
+};
+
+/**
+ * Contadores del encabezado del estante, en orden. Solo los mayores que cero:
+ * agregar un contador es agregar una fila, y que se pinte o no lo decide su
+ * número, no un `if` por caso.
+ */
+export function shelfCounters(summary: ShelfSummary): readonly ShelfCounter[] {
+  const counters: readonly ShelfCounter[] = [
+    {
+      key: "hub.shelf.count.cartridges",
+      count: summary.total,
+      priority: "primary",
+    },
+    { key: "hub.shelf.count.done", count: summary.done, priority: "secondary" },
+    {
+      key: "hub.shelf.count.progress",
+      count: summary.inProgress,
+      priority: "secondary",
+    },
+  ];
+  return counters.filter((counter) => counter.count > 0);
 }
 
 /** Lo que mide el anillo: cartuchos completados sobre el total, de 0 a 1. */

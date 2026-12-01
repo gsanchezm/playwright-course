@@ -17,18 +17,18 @@
 @font-face {
   font-family: "Michroma Fallback Roboto";
   src: local("Roboto");
-  size-adjust: 156.67%;
-  ascent-override: 73.79%;
-  descent-override: 16.98%;
+  size-adjust: 156.93%;
+  ascent-override: 73.66%;
+  descent-override: 16.95%;
   line-gap-override: 0.00%;
 }
 
 @font-face {
   font-family: "Michroma Fallback Arial";
   src: local("Arial"), local("Liberation Sans"), local("Arimo");
-  size-adjust: 144.54%;
-  ascent-override: 79.98%;
-  descent-override: 18.40%;
+  size-adjust: 144.63%;
+  ascent-override: 79.93%;
+  descent-override: 18.39%;
   line-gap-override: 0.00%;
 }
 

@@ -226,15 +226,17 @@
 
 /* ============ Anillo de progreso ============ */
 /*
- * El lado sale del número, no al revés: a 11 px, "100" en Michroma mide 31 px
- * de ancho y el círculo que dejan libre los segmentos es el 75 % del lado.
- * Con 52 px quedan 39 px de diámetro interior. Si el número no cabe, crece el
+ * El lado sale del texto, no al revés. El anillo dice "100" y, en una segunda
+ * línea, "%": en una sola línea "100 %" mide 55 px a 11 px y pediría un anillo
+ * de 78. En dos líneas el bloque mide 31 × 24 px, y el círculo que dejan libre
+ * los segmentos es el 75 % del lado: con 56 px quedan 42 px de diámetro
+ * interior, donde caben sus cuatro esquinas. Si el texto no cabe, crece el
  * anillo; el texto no baja de 11 px.
  */
 .k-ring {
   position: relative;
-  width: 52px;
-  height: 52px;
+  width: 56px;
+  height: 56px;
   flex: none;
 }
 
@@ -256,10 +258,13 @@
   position: absolute;
   inset: 0;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   font-family: theme(fontFamily.koatl-display);
   font-size: 11px;
+  /* Interlineado justo: son dos líneas apiladas dentro de un círculo. */
+  line-height: 1.1;
   color: theme(colors.koatl.gold-light);
 }
 
@@ -475,8 +480,10 @@
   transform: translate(-50%, -50%);
 }
 
+/* Bloqueado: todo lo que lleva color se desatura, también los rombos de nivel. */
 .k-cart--locked .k-cart__art,
-.k-cart--locked .k-cart__iso {
+.k-cart--locked .k-cart__iso,
+.k-cart--locked .k-pips {
   filter: grayscale(1) brightness(0.5);
 }
 
