@@ -1,7 +1,7 @@
 import type Phaser from "phaser";
 import { arcadeBodyOf } from "@/koatl/engine/arcade";
 import { boxAround, type Box } from "@/koatl/engine/boxes";
-import { HALF, ORIGIN } from "@/koatl/engine/config";
+import { HALF, OPAQUE, ORIGIN } from "@/koatl/engine/config";
 import type { StatePatch } from "@/koatl/engine/events";
 import type { ActionFrame } from "@/koatl/engine/input";
 import type { HeroTuning } from "../config";
@@ -55,7 +55,6 @@ export type HeroThreat = {
 };
 
 const FACING_RIGHT = 1;
-const OPAQUE = 1;
 /** Recién llegado a la sala: todavía no ha pasado nada que recordar. */
 const NO_INSTANTS: HeroInstants = {
   groundedAt: NEVER,

@@ -2,7 +2,7 @@ import type Phaser from "phaser";
 import type { Verdict } from "@/koatl/content/claims";
 import { arcadeBodyOf } from "@/koatl/engine/arcade";
 import { boxesOverlap, type Box } from "@/koatl/engine/boxes";
-import { ORIGIN } from "@/koatl/engine/config";
+import { OPAQUE, ORIGIN } from "@/koatl/engine/config";
 import type { BugTuning } from "../config";
 import type { BugSpawn, Point } from "../rooms/types";
 import { chaseDirection, patrolDirection, type Heading } from "./bugMotion";
@@ -138,7 +138,7 @@ export function createBug(
     sprite
       .setFillStyle(colors[rules.look])
       .setVisible(!rules.blinks || blinkVisible(inState, tuning.windupBlinkMs))
-      .setAlpha(rules.resolved ? fadeAlpha(inState, tuning.fadeMs) : 1);
+      .setAlpha(rules.resolved ? fadeAlpha(inState, tuning.fadeMs) : OPAQUE);
   };
 
   const update = (frame: BugFrame, now: number): readonly BugEffect[] => {

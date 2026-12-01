@@ -43,7 +43,8 @@ test.describe("Escala — las ventanas del proyecto", () => {
     // Cabría 3×, pero se quedaría en el 84 %: no compensa.
     { title: "1440×789 → FIT (3× sería el 84 %)", stage: { width: 1440, height: 645 }, pixelRatio: 1, expected: FIT },
     { title: "1366×657 → FIT (2× sería el 70 %)", stage: { width: 1366, height: 513 }, pixelRatio: 1, expected: FIT },
-    { title: "600×400 → FIT (1× sería el 53 %)", stage: { width: 600, height: 352 }, pixelRatio: 1, expected: FIT },
+    // Ventana baja: la zona de texto va en la franja de arriba (96 px).
+    { title: "600×400 → FIT (1× sería el 59 %)", stage: { width: 600, height: 304 }, pixelRatio: 1, expected: FIT },
     // Con densidad 2.75, tres píxeles físicos son 1.09 en CSS: el canvas no
     // llega de borde a borde (349 de 393 px), pero cada píxel es exacto.
     { title: "móvil vertical 393×851 a densidad 2.75 → 3 píxeles físicos", stage: { width: 393, height: 221 }, pixelRatio: 2.75, expected: integer(3, 2.75) },
@@ -54,9 +55,11 @@ test.describe("Escala — las ventanas del proyecto", () => {
     // La misma ventana sin franja, como era antes: 4 físicos serían el 80 %.
     { title: "una caja de 579×345 a densidad 2.75 → FIT (4 físicos serían el 80 %)", stage: { width: 579, height: 345 }, pixelRatio: 2.75, expected: FIT },
     // La misma tableta, dos densidades: con 1 solo cabe 2× (el 70 %); con 2
-    // caben 5 píxeles físicos, que son 2.5 en CSS (el 88 %).
-    { title: "tableta 1180×820 a densidad 1 → FIT", stage: { width: 908, height: 676 }, pixelRatio: 1, expected: FIT },
-    { title: "tableta 1180×820 a densidad 2 → 5 píxeles físicos (2.5 en CSS)", stage: { width: 908, height: 676 }, pixelRatio: 2, expected: integer(5, 2) },
+    // caben 5 píxeles físicos, que son 2.5 en CSS (el 88 %). En táctil la zona
+    // de texto mide 132 px: la caja es de 640 px de alto, pero aquí manda el
+    // ancho que dejan las columnas del pad.
+    { title: "tableta 1180×820 a densidad 1 → FIT", stage: { width: 908, height: 640 }, pixelRatio: 1, expected: FIT },
+    { title: "tableta 1180×820 a densidad 2 → 5 píxeles físicos (2.5 en CSS)", stage: { width: 908, height: 640 }, pixelRatio: 2, expected: integer(5, 2) },
     // Windows con la pantalla al 125 %: 4 en CSS son 5 píxeles físicos.
     { title: "1440×900 con Windows al 125 % → 5 píxeles físicos (4 en CSS)", stage: { width: 1440, height: 756 }, pixelRatio: 1.25, expected: integer(5, 1.25) },
   ];

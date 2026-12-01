@@ -17,6 +17,9 @@ export const INTEGER_SCALE_MIN_SHARE_OF_FIT = 0.85;
 /** La mitad de una medida: del centro de un rectángulo a su borde. */
 export const HALF = 0.5;
 
+/** Opacidad de un Game Object sin transparencia (0 sería invisible). */
+export const OPAQUE = 1;
+
 /** Origen de un Game Object: 0 = borde izquierdo/superior, 1 = el opuesto. */
 export const ORIGIN = {
   start: 0,
