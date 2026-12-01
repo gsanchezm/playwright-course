@@ -1411,7 +1411,7 @@ test.describe("Koatl — escala y disposición", () => {
       browser,
       baseURL,
       isMobile,
-    }) => {
+    }, testInfo) => {
       test.skip(isMobile, "Cada caso abre su propia ventana: basta un proyecto");
       // Un contexto nuevo es una ventana con sus propias características. No
       // hereda las del proyecto, así que la URL base se le pasa a mano.
@@ -1444,6 +1444,18 @@ test.describe("Koatl — escala y disposición", () => {
           .poll(async () => (await measure()).physicalScale)
           .toBeCloseTo(scaleCase.expected, 2);
       }
+
+      // Deja la medida en el informe: juntas, las anotaciones de estos tests
+      // son la tabla de escala del proyecto.
+      const canvas = await boxOf(page.locator("canvas"));
+      const cssScale = await canvasScale(page);
+      testInfo.annotations.push({
+        type: "escala",
+        description:
+          `${scaleCase.title}: canvas ${Math.round(canvas.width)}×${Math.round(canvas.height)} px CSS, ` +
+          `factor CSS ${cssScale.toFixed(3)}, ` +
+          `${(cssScale * scaleCase.pixelRatio).toFixed(3)} px físicos por píxel lógico`,
+      });
       await context.close();
     });
   }

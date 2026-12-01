@@ -6,11 +6,13 @@ export const GAME_WIDTH = 320;
 export const GAME_HEIGHT = 180;
 
 /**
- * Escala entera mínima. Si en el contenedor cabe el canvas a este múltiplo o
- * más, se usa el mayor múltiplo entero que quepa (píxeles nítidos, todos del
- * mismo tamaño). Si no cabe ni este, el canvas se ajusta a la caja (Scale.FIT).
+ * Escala del canvas. Se busca que cada píxel lógico mida un número entero de
+ * píxeles FÍSICOS de la pantalla (píxeles nítidos, todos del mismo tamaño). Si
+ * la mayor escala entera que cabe se queda por debajo de esta fracción de lo
+ * que daría ajustar el canvas a su caja (Scale.FIT), no compensa: se
+ * desperdicia demasiada pantalla y se usa FIT. La regla está en scaleChoice.ts.
  */
-export const INTEGER_SCALE_MIN = 2;
+export const INTEGER_SCALE_MIN_SHARE_OF_FIT = 0.85;
 
 /** La mitad de una medida: del centro de un rectángulo a su borde. */
 export const HALF = 0.5;

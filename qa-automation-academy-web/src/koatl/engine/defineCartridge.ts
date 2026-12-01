@@ -4,7 +4,7 @@ import type {
   CartridgeContext,
   CartridgeId,
 } from "@/koatl/cartridges";
-import { INTEGER_SCALE_MIN } from "./config";
+import { INTEGER_SCALE_MIN_SHARE_OF_FIT } from "./config";
 import { createGame, destroyGame } from "./createGame";
 import { attachFocusPause } from "./focusPause";
 import { attachIntegerScale } from "./integerScale";
@@ -44,7 +44,13 @@ export function defineCartridge({ id, scenes }: CartridgeDefinition): Cartridge 
     attachFocusPause(created, ctx);
     // El canvas no existe hasta que Phaser termina de arrancar.
     created.events.once(Phaser.Core.Events.READY, () => {
-      attachIntegerScale(created.scale, INTEGER_SCALE_MIN);
+      attachIntegerScale(created.scale, {
+        minShareOfFit: INTEGER_SCALE_MIN_SHARE_OF_FIT,
+        // La densidad de píxeles sale de la ventana del contenedor, que llega
+        // por parámetro: aquí no se lee ningún global.
+        pixelRatio: () =>
+          container.ownerDocument.defaultView?.devicePixelRatio ?? 1,
+      });
     });
   };
 

@@ -1,28 +1,36 @@
 import Phaser from "phaser";
 import { GAME_HEIGHT, GAME_WIDTH } from "./config";
+import { chooseScale } from "./scaleChoice";
 
 /** Sin tope: el canvas crece hasta donde lo deje Scale.FIT. */
 const NO_CAP = 0;
 
-/** Tamaño máximo en pantalla para un factor; sin tope, el mayor número posible. */
-function maxDisplaySize(zoom: number): { width: number; height: number } {
-  if (zoom === NO_CAP) {
+/** Tamaño máximo en pantalla para un factor CSS; sin tope, el mayor número posible. */
+function maxDisplaySize(cssScale: number): { width: number; height: number } {
+  if (cssScale === NO_CAP) {
     return { width: Number.MAX_VALUE, height: Number.MAX_VALUE };
   }
-  return { width: GAME_WIDTH * zoom, height: GAME_HEIGHT * zoom };
+  return { width: GAME_WIDTH * cssScale, height: GAME_HEIGHT * cssScale };
 }
 
+export type IntegerScaleOptions = {
+  /** Fracción mínima de FIT que debe alcanzar la escala entera (ver config.ts). */
+  readonly minShareOfFit: number;
+  /**
+   * Densidad de píxeles de la pantalla (devicePixelRatio). Es una función
+   * porque cambia con el zoom del navegador: se consulta en cada recálculo.
+   */
+  readonly pixelRatio: () => number;
+};
+
 /**
- * Escala entera sobre Scale.FIT.
+ * Escala entera, en píxeles físicos, sobre Scale.FIT.
  *
- * FIT ajusta el canvas a su contenedor con cualquier factor (3.4×, por
- * ejemplo), y en pixel-art un factor no entero pinta píxeles de anchos
- * distintos. Aquí se le pone un tope al tamaño en pantalla: el mayor múltiplo
- * entero de la resolución lógica que quepa en el contenedor. FIT sigue al
- * mando (centra, y encoge si hace falta); solo deja de pasarse de ese múltiplo.
- *
- * - Cabe `minZoom`× o más → tope en el mayor entero que quepa.
- * - No cabe → sin tope: FIT puro, que es lo que hace falta en un móvil.
+ * FIT ajusta el canvas a su contenedor con cualquier factor. Aquí se le pone
+ * un tope al tamaño en pantalla para que cada píxel lógico mida un número
+ * entero de píxeles físicos. FIT sigue al mando (centra, y encoge si hace
+ * falta); solo deja de pasarse de ese tamaño. Qué factor toca, o si es mejor
+ * no poner tope, lo decide la función pura `chooseScale`.
  *
  * Se recalcula con cada RESIZE del Scale Manager, que salta al redimensionar
  * la ventana, al girar el dispositivo y cuando cambia la caja del contenedor.
@@ -31,18 +39,23 @@ function maxDisplaySize(zoom: number): { width: number; height: number } {
  */
 export function attachIntegerScale(
   scale: Phaser.Scale.ScaleManager,
-  minZoom: number,
+  { minShareOfFit, pixelRatio }: IntegerScaleOptions,
 ): void {
-  let applied = NO_CAP;
+  let appliedCap = NO_CAP;
 
   const apply = (): void => {
-    const fits = scale.getMaxZoom();
-    const zoom = fits >= minZoom ? fits : NO_CAP;
+    const { width, height } = scale.parentSize;
+    const choice = chooseScale({
+      fitScale: Math.min(width / GAME_WIDTH, height / GAME_HEIGHT),
+      pixelRatio: pixelRatio(),
+      minShareOfFit,
+    });
+    const cap = choice.mode === "integer" ? choice.cssScale : NO_CAP;
     // refresh() vuelve a emitir RESIZE: sin esta guarda sería un bucle.
-    if (zoom === applied) return;
-    applied = zoom;
-    const { width, height } = maxDisplaySize(zoom);
-    scale.displaySize.setMax(width, height);
+    if (cap === appliedCap) return;
+    appliedCap = cap;
+    const max = maxDisplaySize(cap);
+    scale.displaySize.setMax(max.width, max.height);
     scale.refresh();
   };
 
