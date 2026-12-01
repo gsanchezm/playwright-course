@@ -73,6 +73,13 @@ jobs:
       - name: Run the e2e suite
         run: pnpm test:e2e
 
+      # La suite corre contra el build de producción, donde React StrictMode no
+      # hace nada. Este humo abre el juego con `vite dev`, donde StrictMode monta
+      # cada componente dos veces: ahí es donde asoma una limpieza incompleta.
+      - name: Smoke-test the game in dev mode (React StrictMode)
+        if: ${{ !cancelled() }}
+        run: node scripts/koatl-dev-smoke.mjs
+
       - name: Upload the HTML report
         # Con la suite en rojo también; solo se salta si se canceló la corrida.
         if: ${{ !cancelled() }}
