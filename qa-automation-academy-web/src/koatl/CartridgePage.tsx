@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, Navigate, useParams } from "react-router-dom";
 import {
-  EMPTY_PROGRESS,
   findCartridge,
   type Cartridge,
   type CartridgeId,
 } from "@/koatl/cartridges";
 import { DEFAULT_LANG, t } from "@/koatl/i18n";
+import {
+  readProgress,
+  safeLocalStorage,
+  selectCartridgeProgress,
+} from "@/koatl/save/progress";
 
 // Esta página no importa Phaser como valor. Cada cartucho (y con él el motor)
 // llega por import() dinámico, así el chunk de Phaser solo se descarga aquí.
@@ -26,7 +30,9 @@ export default function CartridgePage() {
 
   const meta = findCartridge(cartridgeId);
   const loader =
-    meta && meta.status !== "locked" ? cartridgeLoaders.get(meta.id) : undefined;
+    meta && meta.availability !== "locked"
+      ? cartridgeLoaders.get(meta.id)
+      : undefined;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -41,9 +47,13 @@ export default function CartridgePage() {
         // Si la página se desmontó a media descarga, no se crea ningún juego.
         if (cancelled) return;
         cartridge = module.default;
+        // El cartucho recibe solo su porción del progreso guardado.
         cartridge.mount(container, {
           lang: DEFAULT_LANG,
-          progress: EMPTY_PROGRESS,
+          progress: selectCartridgeProgress(
+            readProgress(safeLocalStorage(window)),
+            cartridge.id,
+          ),
         });
         setStatus("ready");
       })

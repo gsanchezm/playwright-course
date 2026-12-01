@@ -26,9 +26,13 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "pnpm preview --port 4173 --strictPort",
+    // La suite corre siempre contra un build recién hecho: los guardianes de
+    // bundle no deben pasar (ni fallar) por un dist/ viejo. Por lo mismo no se
+    // reutiliza un servidor que ya esté en el puerto: si el 4173 está ocupado,
+    // Playwright falla en vez de probar algo que no construyó.
+    command: "pnpm build && pnpm preview --port 4173 --strictPort",
     url: "http://localhost:4173",
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120_000,
   },
 });

@@ -62,17 +62,36 @@ const config: Config = {
           pass: "#3DDC84",
           fail: "#E5484D",
           flaky: "#F5A623",
-          // Neutros provisionales (se revisan al portar el diseño real del hub).
-          panel: "#111318",
-          line: "#2A2F3A",
-          text: "#E8E6DF",
-          muted: "#8A8F9C",
+          // Neutros del handoff de diseño (tokens/colors.css): tintes de jade
+          // para superficies y tres niveles de texto sobre negro.
+          panel: "#0A2424", // superficie de panel (jade profundo)
+          inset: "#061818", // superficie hundida
+          line: "rgb(63 169 160 / 0.22)", // hairline turquesa translúcido
+          text: "#E9F2EF",
+          muted: "#9CC0BA",
+          dim: "#5E8A84",
+          "on-gold": "#140E04", // texto sobre fondos oro
         },
       },
       fontFamily: {
         display: ["'Plus Jakarta Sans'", "sans-serif"],
         sans: ["'Plus Jakarta Sans'", "sans-serif"],
         mono: ["'JetBrains Mono'", "monospace"],
+        // Koatl: solo bajo /koatl. Las fuentes las pide <KoatlFonts />, no index.html.
+        // Las "Fallback" son fuentes del sistema con las métricas de la real
+        // (src/koatl/ui/koatl-fonts.css): se ven mientras baja y evitan el salto.
+        "koatl-display": [
+          "Michroma",
+          "'Michroma Fallback Roboto'",
+          "'Michroma Fallback Arial'",
+          "sans-serif",
+        ],
+        "koatl-ui": [
+          "Inter",
+          "'Inter Fallback Roboto'",
+          "'Inter Fallback Arial'",
+          "sans-serif",
+        ],
       },
       borderRadius: {
         pill: "999px",
