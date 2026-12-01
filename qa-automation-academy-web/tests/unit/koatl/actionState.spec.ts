@@ -213,3 +213,79 @@ test.describe("Estado de acciones — pulsar, soltar y sacar la foto", () => {
     expect(shotOf(second.sample())).toEqual(NOTHING);
   });
 });
+
+// El pad táctil recuerda por su cuenta qué dedos tiene encima. Cuando el juego
+// suelta todo (al pausarse), el pad tiene que enterarse para olvidarlos
+// también: si no, seguiría dibujando una dirección que ya no está pulsada.
+test.describe("Estado de acciones — avisar de que se soltó todo", () => {
+  /** Lo que oyó cada suscriptor, en orden. */
+  type Heard = string[];
+
+  type NoticeCase = {
+    readonly title: string;
+    readonly run: (actions: ActionState, heard: Heard) => void;
+    readonly expected: Heard;
+  };
+
+  const NOTICES: readonly NoticeCase[] = [
+    {
+      title: "quien se suscribe se entera de cada releaseAll",
+      run: (actions, heard) => {
+        actions.onReleaseAll(() => heard.push("todo suelto"));
+        actions.releaseAll();
+        actions.releaseAll();
+      },
+      expected: ["todo suelto", "todo suelto"],
+    },
+    {
+      title: "varios suscriptores se enteran todos",
+      run: (actions, heard) => {
+        actions.onReleaseAll(() => heard.push("zona"));
+        actions.onReleaseAll(() => heard.push("botón"));
+        actions.releaseAll();
+      },
+      expected: ["zona", "botón"],
+    },
+    {
+      title: "soltar una sola acción no es soltar todo: no avisa",
+      run: (actions, heard) => {
+        actions.onReleaseAll(() => heard.push("todo suelto"));
+        actions.press(SPACE, "jump");
+        actions.release(SPACE, "jump");
+      },
+      expected: [],
+    },
+    {
+      title: "cancelar el aviso deja de recibirlo",
+      run: (actions, heard) => {
+        const cancel = actions.onReleaseAll(() => heard.push("todo suelto"));
+        actions.releaseAll();
+        cancel();
+        actions.releaseAll();
+      },
+      expected: ["todo suelto"],
+    },
+    {
+      // Quien recibe el aviso puede fiarse: ya no queda nada sostenido.
+      title: "cuando llega el aviso, las acciones ya están sueltas",
+      run: (actions, heard) => {
+        actions.press(ARROW_LEFT, "left");
+        actions.onReleaseAll(() =>
+          heard.push(JSON.stringify(shotOf(actions.sample()))),
+        );
+        actions.releaseAll();
+      },
+      expected: [JSON.stringify(NOTHING)],
+    },
+  ];
+
+  for (const testCase of NOTICES) {
+    test(testCase.title, () => {
+      const heard: Heard = [];
+
+      testCase.run(createActionState(), heard);
+
+      expect(heard).toEqual(testCase.expected);
+    });
+  }
+});
