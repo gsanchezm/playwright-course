@@ -1,0 +1,51 @@
+/*
+ * Koatl · fuentes de respaldo con métricas ajustadas.
+ *
+ * GENERADO por scripts/koatl-font-fallbacks.mjs. No editar a mano: los números
+ * se miden en Chromium con los textos reales del hub.
+ *
+ * Mientras Michroma e Inter bajan (display=swap), el texto se pinta con una
+ * fuente del sistema deformada para ocupar lo mismo. Así, cuando llega la
+ * fuente real, las líneas no cambian y nada salta (CLS).
+ *
+ * Cada familia apunta a UNA fuente del sistema con local(). Si esa fuente no
+ * está instalada, la familia no existe y el navegador pasa a la siguiente de la
+ * pila (tailwind.config.ts, fontFamily.koatl-*): Roboto, luego Arial, y si no
+ * hay ninguna, sans-serif sin ajustar.
+ */
+
+@font-face {
+  font-family: "Michroma Fallback Roboto";
+  src: local("Roboto");
+  size-adjust: 156.67%;
+  ascent-override: 73.79%;
+  descent-override: 16.98%;
+  line-gap-override: 0.00%;
+}
+
+@font-face {
+  font-family: "Michroma Fallback Arial";
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 144.54%;
+  ascent-override: 79.98%;
+  descent-override: 18.40%;
+  line-gap-override: 0.00%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Roboto";
+  src: local("Roboto");
+  size-adjust: 106.78%;
+  ascent-override: 90.75%;
+  descent-override: 22.57%;
+  line-gap-override: 0.00%;
+}
+
+@font-face {
+  font-family: "Inter Fallback Arial";
+  src: local("Arial"), local("Liberation Sans"), local("Arimo");
+  size-adjust: 105.97%;
+  ascent-override: 91.44%;
+  descent-override: 22.74%;
+  line-gap-override: 0.00%;
+}

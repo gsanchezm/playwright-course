@@ -78,8 +78,20 @@ const config: Config = {
         sans: ["'Plus Jakarta Sans'", "sans-serif"],
         mono: ["'JetBrains Mono'", "monospace"],
         // Koatl: solo bajo /koatl. Las fuentes las pide <KoatlFonts />, no index.html.
-        "koatl-display": ["Michroma", "sans-serif"],
-        "koatl-ui": ["Inter", "sans-serif"],
+        // Las "Fallback" son fuentes del sistema con las métricas de la real
+        // (src/koatl/ui/koatl-fonts.css): se ven mientras baja y evitan el salto.
+        "koatl-display": [
+          "Michroma",
+          "'Michroma Fallback Roboto'",
+          "'Michroma Fallback Arial'",
+          "sans-serif",
+        ],
+        "koatl-ui": [
+          "Inter",
+          "'Inter Fallback Roboto'",
+          "'Inter Fallback Arial'",
+          "sans-serif",
+        ],
       },
       borderRadius: {
         pill: "999px",

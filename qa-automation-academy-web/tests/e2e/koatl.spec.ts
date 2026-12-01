@@ -277,6 +277,49 @@ test.describe("Koatl — accesibilidad del hub", () => {
     );
   });
 
+  test("las tarjetas ocupan su sitio antes de que lleguen las imágenes", async ({
+    page,
+  }) => {
+    // Red lenta simulada: page.route retiene las imágenes "en camino" hasta que
+    // el test las suelta. Así se puede medir la página tal como se ve en el
+    // primer pintado de una carga real, cuando el texto ya está y el arte no.
+    let releaseImages = () => {};
+    const imagesHeld = new Promise<void>((resolve) => {
+      releaseImages = resolve;
+    });
+    await page.route(/\.webp$/, async (route) => {
+      await imagesHeld;
+      await route.continue();
+    });
+
+    // El evento "load" esperaría a las imágenes retenidas: basta con el HTML.
+    await page.goto("/koatl", { waitUntil: "domcontentloaded" });
+    const cards = shelfOf(page).getByRole("listitem");
+    await expect(cards).not.toHaveCount(0);
+    const cardSizes = () =>
+      cards.evaluateAll((items) =>
+        items.map((item) => {
+          const box = item.getBoundingClientRect();
+          return { width: Math.round(box.width), height: Math.round(box.height) };
+        }),
+      );
+
+    const sizesWithoutImages = await cardSizes();
+
+    releaseImages();
+    // naturalWidth pasa de 0 al ancho real cuando la imagen termina de cargar.
+    for (const image of await cards.locator("img").all()) {
+      await image.scrollIntoViewIfNeeded(); // las lazy solo se piden al acercarse
+      await expect
+        .poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth))
+        .toBeGreaterThan(0);
+    }
+
+    // Si la tarjeta creciera al llegar su imagen, empujaría todo lo que tiene
+    // debajo: eso es un salto de layout (CLS).
+    expect(await cardSizes()).toEqual(sizesWithoutImages);
+  });
+
   test("respeta prefers-reduced-motion", async ({ page }) => {
     const fundamentos = shelfOf(page).getByRole("link", { name: /Fundamentos/ });
     // Duración de la transición en segundos ("0.15s" → 0.15).
@@ -309,43 +352,85 @@ test.describe("Koatl — accesibilidad del hub", () => {
     await expect.poll(liftOnHover).toBe(0);
   });
 
-  test("carrusel móvil: una tarjeta por paso y se recorre con teclado", async ({
+  test("ningún texto visible del hub baja de 11 px", async ({ page }) => {
+    const MIN_FONT_SIZE = 11; // px
+
+    await page.goto("/koatl");
+    // evaluate no espera y la ruta es lazy: primero, una aserción que sí espera.
+    await expect(
+      page.getByRole("img", { name: "Koatl", exact: true }),
+    ).toBeVisible();
+
+    // Un TreeWalker recorre los nodos de TEXTO, no los elementos: así no se
+    // escapa ningún texto por estar en una etiqueta o una clase que nadie
+    // pensó en revisar. El tamaño se lee del elemento que lo contiene.
+    // La raíz del hub no tiene rol accesible: se localiza por su clase.
+    const texts = await page.locator(".k-hub").evaluate((hub) => {
+      const walker = document.createTreeWalker(hub, NodeFilter.SHOW_TEXT);
+      const found: { text: string; size: number }[] = [];
+      while (walker.nextNode()) {
+        const text = walker.currentNode.textContent?.trim() ?? "";
+        const parent = walker.currentNode.parentElement;
+        // checkVisibility() descarta lo que no se pinta (display: none, propio
+        // o heredado): por ejemplo, los contadores que el móvil oculta.
+        if (!text || !parent?.checkVisibility()) continue;
+        found.push({ text, size: parseFloat(getComputedStyle(parent).fontSize) });
+      }
+      return found;
+    });
+
+    // Sin esto, un selector roto dejaría la lista vacía y el test en verde.
+    expect(texts.length, "el recorrido debe encontrar textos").toBeGreaterThan(0);
+    // Se comparan frases, no números: el informe dice QUÉ texto es pequeño.
+    const tooSmall = texts
+      .filter(({ size }) => size < MIN_FONT_SIZE)
+      .map(({ text, size }) => `"${text}" mide ${size} px`);
+    expect(tooSmall).toEqual([]);
+  });
+
+  test("pila móvil: se llega a todos los cartuchos solo con scroll vertical", async ({
     page,
     isMobile,
   }) => {
-    test.skip(!isMobile, "En escritorio el estante es una rejilla, no un carrusel");
+    test.skip(!isMobile, "En escritorio el estante es una rejilla: hay cartuchos lado a lado");
     await page.goto("/koatl");
 
     const shelf = shelfOf(page);
-    const fundamentos = cardOf(page, "Fundamentos");
-    const fortaleza = cardOf(page, "Fortaleza");
-    await shelf.scrollIntoViewIfNeeded();
+    const cards = shelf.getByRole("listitem");
+    // evaluate y all() no esperan: antes, una aserción que sí lo hace.
+    await expect(cards.first()).toBeVisible();
 
-    // Un "paso" del carrusel es la distancia entre dos tarjetas seguidas.
-    const step = await shelf.evaluate((list) => {
-      const [first, second] = Array.from(list.children) as HTMLElement[];
-      return second.offsetLeft - first.offsetLeft;
+    // Nada queda a los lados: ni la página ni el estante se desplazan en horizontal.
+    const sideways = await shelf.evaluate((list) => ({
+      page: document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      shelf: list.scrollWidth - list.clientWidth,
+    }));
+    expect(sideways).toEqual({ page: 0, shelf: 0 });
+
+    // Una tarjeta por fila: cada una empieza donde acaba la anterior, o más abajo.
+    const rows = await cards.evaluateAll((items) =>
+      items.map((item) => {
+        const box = item.getBoundingClientRect();
+        return { top: box.top, bottom: box.bottom };
+      }),
+    );
+    rows.slice(1).forEach((row, index) => {
+      expect(row.top, `la tarjeta ${index + 2} va debajo de la ${index + 1}`)
+        .toBeGreaterThanOrEqual(rows[index].bottom);
     });
-    const position = () => shelf.evaluate((list) => Math.round(list.scrollLeft));
 
-    // Una tarjeta por paso: al cargar solo se ve la primera.
-    expect(await position()).toBe(0);
-    await expect(fundamentos).toBeInViewport();
-    await expect(fortaleza).not.toBeInViewport();
-
-    // El cartucho bloqueado no es enlace: para llegar a él con teclado, el
-    // propio carrusel recibe foco y se mueve con las flechas. El scroll-snap
-    // lleva cada pulsación exactamente a la tarjeta siguiente.
-    // expect.poll reintenta la lectura hasta que el desplazamiento termina.
-    await shelf.focus();
-    await page.keyboard.press("ArrowRight");
-    await expect.poll(position).toBe(step);
-    await expect(fortaleza).toBeInViewport();
-    await expect(fundamentos).not.toBeInViewport();
-
-    await page.keyboard.press("ArrowLeft");
-    await expect.poll(position).toBe(0);
-    await expect(fundamentos).toBeInViewport();
+    // Se llega a cada cartucho moviendo solo el eje vertical. A propósito no se
+    // usa scrollIntoViewIfNeeded(): también desplaza en horizontal, así que
+    // pasaría igual con un carrusel, que es justo lo que este test debe impedir.
+    for (const card of await cards.all()) {
+      await card.evaluate((item) => {
+        const box = item.getBoundingClientRect();
+        const centered = box.top + window.scrollY - (window.innerHeight - box.height) / 2;
+        window.scrollTo(0, centered);
+      });
+      // ratio: 1 = la tarjeta entera cabe en pantalla, no solo una esquina.
+      await expect(card).toBeInViewport({ ratio: 1 });
+    }
   });
 });
 
@@ -397,6 +482,9 @@ test.describe("Koatl — cadenas largas", () => {
           .forEach((node) => {
             node.data = elongate(node.data.trim());
           });
+        // El número del anillo no tiene letras que alargar: su peor caso es el
+        // valor más ancho que puede mostrar.
+        document.querySelector(".k-ring__value")!.textContent = "100";
       });
 
       await testInfo.attach(`hub-${scenario.title}-largo`, {
@@ -448,6 +536,39 @@ test.describe("Koatl — cadenas largas", () => {
               found.push(`"${box.textContent}" no cabe en su caja`);
             }
           });
+
+        // Anillo: el número queda dentro del círculo que dejan libre los
+        // segmentos. El radio interior se saca del propio SVG (un punto del
+        // trazo menos medio grosor), pasado de unidades del viewBox a píxeles.
+        const svg = document.querySelector<SVGSVGElement>(".k-ring svg")!;
+        const segment = svg.querySelector("path")!;
+        const svgBox = svg.getBoundingClientRect();
+        const viewBox = svg.viewBox.baseVal;
+        const onStroke = segment.getPointAtLength(0);
+        const strokeRadius = Math.hypot(
+          onStroke.x - viewBox.width / 2,
+          onStroke.y - viewBox.height / 2,
+        );
+        const halfStroke = parseFloat(getComputedStyle(segment).strokeWidth) / 2;
+        const innerRadius = (strokeRadius - halfStroke) * (svgBox.width / viewBox.width);
+        const center = {
+          x: svgBox.left + svgBox.width / 2,
+          y: svgBox.top + svgBox.height / 2,
+        };
+        const numberRange = document.createRange();
+        numberRange.selectNodeContents(document.querySelector(".k-ring__value")!);
+        const numberBox = numberRange.getBoundingClientRect();
+        // Un rectángulo cabe en un círculo si caben sus cuatro esquinas.
+        const farthestCorner = Math.max(
+          ...[numberBox.left, numberBox.right].flatMap((x) =>
+            [numberBox.top, numberBox.bottom].map((y) =>
+              Math.hypot(x - center.x, y - center.y),
+            ),
+          ),
+        );
+        if (farthestCorner > innerRadius + TOLERANCE) {
+          found.push(`el número del anillo ("${numberRange.toString()}") toca los segmentos`);
+        }
 
         return found;
       });

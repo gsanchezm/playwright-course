@@ -29,7 +29,7 @@ src/koatl/
   CartridgePage.tsx # página React que monta/desmonta un cartucho
   hub/              # página React del estante (ruta /koatl), SIN Phaser: componentes, hub.css,
                     # shelf.ts (derivaciones puras), shelfVariants.tsx (estados como datos), assets/ (WebP)
-  ui/               # piezas compartidas por las páginas de Koatl (KoatlFonts, useMediaQuery)
+  ui/               # piezas compartidas por las páginas de Koatl (KoatlFonts y koatl-fonts.css, sus fuentes de respaldo)
   engine/           # bootstrap de Phaser (createGame.ts), config.ts, escena base, input, HUD
   cartridges/
     fundamentos/    # escenas y entidades del plataformero + index.ts con el contrato
@@ -74,6 +74,7 @@ Neutros (del handoff de diseño del hub, `tokens/colors.css`): `koatl-panel` #0A
 - Estados de cartucho: son **cuatro**, no tres: bloqueado, disponible, en progreso y completado. El render del cartucho los distingue (shell gris = bloqueado, shell jade = disponible y en progreso, shell oro = completado) junto con el chip de estado.
 - **Los colores de las escenas no son tokens de Tailwind.** La ambientación de cada juego vive en constantes de `engine/config.ts` o del cartucho (p. ej. fondo azul-gris de Fundamentos `0x3d4a5c`). Jade/oro se reserva para hub y HUD.
 - Tipografías: Michroma (display) e Inter (interfaz) en el hub; Press Start 2P / Silkscreen solo para HUD y escenas; el resto del sitio no cambia. Se piden con el `<link>` de `src/koatl/ui/KoatlFonts.tsx`, que solo se renderiza en páginas de Koatl y solo lista las familias que alguna de ellas pinta.
+- Fuentes de respaldo: mientras bajan Michroma e Inter se pinta una fuente del sistema (Roboto o Arial) con las métricas de la real, para que el swap no mueva nada (CLS). Son los `@font-face` con `local()`, `size-adjust` y `ascent/descent-override` de `src/koatl/ui/koatl-fonts.css`, un archivo generado: `node scripts/koatl-font-fallbacks.mjs` mide en Chromium los textos de `i18n/*.json`. Volver a correrlo si cambian las fuentes o los textos, o al agregar un idioma. Las pilas `koatl-display` y `koatl-ui` de `tailwind.config.ts` las nombran.
 - Imágenes del hub: WebP 1x y 2x al tamaño real de uso, generados con `node scripts/koatl-hub-images.mjs <carpeta de assets del handoff>` (sharp-cli fijado por versión vía `pnpm dlx`, sin dependencias en el proyecto). Los WebP se commitean; el handoff no.
 - Cada sala puede enlazar a la lección `.md` existente en `/docs` como "profundizar". Para Fundamentos la fuente es "Preparación CTFL v4" (guía de estudio no oficial: no usar logo ISTQB ni presentarla como curso oficial); para Fortaleza, el curso git-github ya publicado.
 - Pixel-art limpio: píxeles grandes, colores planos, contornos nítidos, **sin dithering**.
@@ -116,6 +117,7 @@ Aplican a todo el código de Koatl:
 - `tests/e2e/koatl.spec.ts` incluye un guardián de bundle (ni Phaser ni las fuentes de Koatl se piden en `/` ni en `/docs`; Phaser sí en `/koatl/:id` y las fuentes sí en `/koatl`) y un ida y vuelta hub ↔ cartucho que comprueba un solo canvas y cero `pageerror`. No deben depender del hash del chunk.
 - La suite corre siempre contra un build recién hecho: el `webServer` de Playwright ejecuta `pnpm build && pnpm preview` y no reutiliza un servidor ya abierto (el puerto 4173 debe estar libre).
 - Los estados del estante se prueban sembrando `localStorage` con `addInitScript`; las cadenas largas, alargando los textos un 30 % en el DOM (pseudo-localización) a 393 y 1440 px.
+- Saltos de layout: un test retiene las imágenes con `page.route` y comprueba que las tarjetas miden lo mismo antes y después de que lleguen.
 
 ## Comandos (desde qa-automation-academy-web/)
 
@@ -134,9 +136,16 @@ Aplican a todo el código de Koatl:
 - 2026-11-30 — `destroyGame()` quita el canvas del DOM en el acto y luego llama `game.destroy(true)` (en Phaser 4 el destroy corre en el siguiente frame).
 - 2026-11-30 — Alias a `phaser.esm.min.js` para reducir el chunk del motor: pospuesto a la fase de optimización.
 - 2026-11-30 — El texto pedagógico y la UI (afirmaciones, guía, HUD, mini-editor) son DOM sobre el canvas; el canvas solo dibuja el mundo del juego.
-- 2026-11-30 — Ningún texto de la tarjeta de cartucho baja de 11 px. Si un texto no cabe, crece la tarjeta; no se encoge el texto. Quedó en 432 px de ancho con base 16.25 px (en móvil ocupa todo el ancho, una tarjeta por paso del carrusel).
+- 2026-11-30 — Ningún texto de la tarjeta de cartucho baja de 11 px. Si un texto no cabe, crece la tarjeta; no se encoge el texto. Quedó en 432 px de ancho con base 16.25 px (en móvil ocupa todo el ancho de la pantalla).
+- 2026-11-30 — El mínimo de 11 px vale para todo el texto del hub, no solo la tarjeta: etiquetas, nombres de logro y número del anillo. Si no cabe, crece el elemento (el anillo mide 52 px para que quepa "100"). Lo vigila un test que recorre los nodos de texto visibles.
+- 2026-11-30 — Estante en móvil: pila vertical, una tarjeta por fila a ancho completo. Sin carrusel: todos los cartuchos se alcanzan con el scroll de la página.
+- 2026-11-30 — Los estilos del hub van en `src/koatl/hub/hub.css` (clases `k-*` con tokens vía `theme()`), no en utilidades de Tailwind.
 - 2026-11-30 — La franja de texto de la etiqueta tiene tope del 50 % de la ventana: siempre se ve al menos la mitad del arte.
 - 2026-11-30 — Los juegos comerciales que sirven de referencia de género no se nombran en la interfaz, en ids ni en rutas.
 - 2026-11-30 — Fuentes de Koatl por `<link>` a Google Fonts desde `KoatlFonts`, sin dependencias y con `display=swap`.
 - 2026-11-30 — Progreso: un solo tipo (`CartridgeProgress`), clave `koatl:progress:v1`, forma `{ cartridges: { [id]: { completedRooms, scales, completed } } }`. Estado del estante: bloqueado → completado → en progreso → disponible.
 - 2026-11-30 — El anillo del hub mide cartuchos completados sobre el total.
+
+## Límites conocidos
+
+- Por debajo de 393 px de ancho, las cadenas un 30 % más largas no caben en la franja de texto de la tarjeta (pasa del tope del 50 %). Los textos reales en español sí caben hasta 320 px. Se vuelve a medir con los textos reales de `en` y `pt-BR` en la fase de i18n.

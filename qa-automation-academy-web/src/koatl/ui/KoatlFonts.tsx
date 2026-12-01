@@ -6,6 +6,13 @@
 // Solo se listan las familias que alguna página de Koatl pinta de verdad:
 // Michroma (display) e Inter (interfaz). Press Start 2P se agrega cuando llegue
 // el HUD; JetBrains Mono ya la carga el sitio.
+//
+// display=swap pinta el texto de inmediato con una fuente del sistema y la
+// cambia cuando llega la real. Para que ese cambio no mueva nada, la hoja de
+// abajo define fuentes de respaldo con las métricas de Michroma e Inter. Viaja
+// en el CSS de la página que renderiza este componente, nunca en el global.
+import "./koatl-fonts.css";
+
 export const KOATL_FONTS_HREF =
   "https://fonts.googleapis.com/css2?family=Michroma&family=Inter&display=swap";
 
