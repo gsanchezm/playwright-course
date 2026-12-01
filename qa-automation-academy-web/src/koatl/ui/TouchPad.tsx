@@ -8,18 +8,32 @@
 // Nada de esto usa estado de React: las pulsaciones van directo al estado de
 // acciones del juego y el resaltado visual, a un atributo data-* por ref. Un
 // dedo que se arrastra dispara decenas de eventos por segundo.
-import { useRef, type PointerEvent, type SyntheticEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  type PointerEvent,
+  type SyntheticEvent,
+} from "react";
 import type {
   Action,
   ActionHolder,
+  ActionState,
   ActionWriter,
 } from "@/koatl/engine/input";
 import { t, type MessageKey } from "@/koatl/i18n";
 import { HALF } from "@/koatl/engine/config";
 import { directionAt, type MoveAction } from "./padDirection";
 
+/**
+ * Lo que el pad necesita del estado de acciones: escribir en él y enterarse de
+ * cuándo el juego suelta todo (al pausarse). El pad recuerda por su cuenta qué
+ * dedos tiene encima; con ese aviso los olvida, y queda como el teclado tras
+ * una pausa: lo que seguía mantenido no se reanuda solo.
+ */
+type PadActions = ActionWriter & Pick<ActionState, "onReleaseAll">;
+
 type TouchPadProps = {
-  readonly actions: ActionWriter;
+  readonly actions: PadActions;
 };
 
 const MOVE_HOLDER: ActionHolder = "touch:move";
@@ -67,8 +81,23 @@ function commandedDirection(
  */
 function MoveZone({ actions }: TouchPadProps) {
   // Refs, no estado: cambiarlas no renderiza.
+  const zoneRef = useRef<HTMLDivElement>(null);
   const fingers = useRef<FingersOnZone>(new Map());
   const current = useRef<MoveAction | undefined>(undefined);
+
+  // El juego soltó todo: la zona olvida sus dedos y apaga el resaltado. No hay
+  // nada que soltar aquí (las acciones ya están sueltas). Un dedo que siga
+  // apoyado deja de contar, porque onPointerMove ignora a los que no conoce:
+  // hay que levantarlo y volver a tocar.
+  useEffect(
+    () =>
+      actions.onReleaseAll(() => {
+        fingers.current.clear();
+        current.current = undefined;
+        zoneRef.current?.setAttribute("data-direction", "");
+      }),
+    [actions],
+  );
 
   // Tras cualquier cambio en los dedos: recalcula y aplica solo si cambió.
   const refresh = (zone: HTMLElement): void => {
@@ -108,6 +137,7 @@ function MoveZone({ actions }: TouchPadProps) {
 
   return (
     <div
+      ref={zoneRef}
       className="k-pad__move"
       role="group"
       aria-label={t("pad.move")}
@@ -141,6 +171,18 @@ function ActionButton({
   labelKey,
   actions,
 }: PadButton & TouchPadProps) {
+  const buttonRef = useRef<HTMLButtonElement>(null);
+
+  // El juego soltó todo con el dedo todavía encima: el botón deja de dibujarse
+  // pulsado. Cuando el dedo se levante, soltar otra vez no hará nada.
+  useEffect(
+    () =>
+      actions.onReleaseAll(() => {
+        buttonRef.current?.removeAttribute("data-pressed");
+      }),
+    [actions],
+  );
+
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>): void => {
     // Evita que el botón se quede con el foco, que debe seguir en el
     // escenario: con el foco en un botón, el teclado deja de ser del juego
@@ -158,6 +200,7 @@ function ActionButton({
 
   return (
     <button
+      ref={buttonRef}
       type="button"
       className="k-pad__button"
       // Fuera del orden de tabulación: quien usa teclado ya tiene las teclas.
