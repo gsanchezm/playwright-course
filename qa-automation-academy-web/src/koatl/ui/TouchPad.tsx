@@ -33,61 +33,77 @@ const buttonHolder = (action: Action, pointerId: number): ActionHolder =>
 // la selección y los gestos, pero el menú solo se cancela desde el evento.
 const preventDefault = (event: SyntheticEvent): void => event.preventDefault();
 
-type TrackedFinger = {
-  readonly pointerId: number;
-  readonly direction: MoveAction | undefined;
-};
+/** Dedos apoyados en la zona, en orden de llegada: id del puntero → su X. */
+type FingersOnZone = Map<number, number>;
+
+/** X del centro de la zona, en coordenadas de la ventana. */
+function centerOf(zone: HTMLElement): number {
+  const box = zone.getBoundingClientRect();
+  return box.left + box.width * HALF;
+}
+
+/**
+ * Dirección que pide la zona: la del dedo que manda, que es el primero que
+ * llegó de los que siguen apoyados. Sin dedos, ninguna.
+ */
+function commandedDirection(
+  fingers: FingersOnZone,
+  zone: HTMLElement,
+): MoveAction | undefined {
+  // Un Map recuerda el orden de inserción: su primer valor es el más antiguo.
+  const [commandingX] = fingers.values();
+  if (commandingX === undefined) return undefined;
+  return directionAt(commandingX - centerOf(zone));
+}
 
 /**
  * Zona de dirección: UNA sola zona, no dos botones. La acción sale de dónde
  * está el dedo respecto al centro, así que deslizar de ← a → sin levantarlo
  * cambia de sentido, como en un mando de verdad.
+ *
+ * Puede haber más de un dedo apoyado (al cambiar de pulgar, por ejemplo).
+ * Manda el que llegó primero; si se levanta, toma el mando el siguiente, sin
+ * que haga falta levantarlo y volver a tocar.
  */
 function MoveZone({ actions }: TouchPadProps) {
-  // El dedo que manda en la zona. Es una ref: cambiarla no renderiza.
-  const finger = useRef<TrackedFinger | null>(null);
+  // Refs, no estado: cambiarlas no renderiza.
+  const fingers = useRef<FingersOnZone>(new Map());
+  const current = useRef<MoveAction | undefined>(undefined);
 
-  const setDirection = (
-    zone: HTMLElement,
-    pointerId: number,
-    direction: MoveAction | undefined,
-  ): void => {
-    const previous = finger.current?.direction;
-    finger.current = { pointerId, direction };
+  // Tras cualquier cambio en los dedos: recalcula y aplica solo si cambió.
+  const refresh = (zone: HTMLElement): void => {
+    const direction = commandedDirection(fingers.current, zone);
+    const previous = current.current;
     if (direction === previous) return;
+    current.current = direction;
     if (previous) actions.release(MOVE_HOLDER, previous);
     if (direction) actions.press(MOVE_HOLDER, direction);
     // Resaltado de la mitad activa (ver cartridge.css).
     zone.dataset.direction = direction ?? "";
   };
 
-  const follow = (event: PointerEvent<HTMLElement>): void => {
-    const zone = event.currentTarget;
-    const box = zone.getBoundingClientRect();
-    const center = box.left + box.width * HALF;
-    setDirection(zone, event.pointerId, directionAt(event.clientX - center));
-  };
-
   const onPointerDown = (event: PointerEvent<HTMLElement>): void => {
-    // Ya hay un dedo al mando: un segundo dedo en la zona no cuenta.
-    if (finger.current) return;
+    // Evita que el toque le quite el foco al escenario.
     event.preventDefault();
     // Con la captura, la zona sigue recibiendo el dedo aunque se salga de ella.
     event.currentTarget.setPointerCapture(event.pointerId);
-    follow(event);
+    fingers.current.set(event.pointerId, event.clientX);
+    refresh(event.currentTarget);
   };
 
   const onPointerMove = (event: PointerEvent<HTMLElement>): void => {
-    if (finger.current?.pointerId !== event.pointerId) return;
-    follow(event);
+    // Solo cuentan los dedos que bajaron en la zona.
+    if (!fingers.current.has(event.pointerId)) return;
+    // Actualizar una clave que ya existe no cambia su lugar en el orden.
+    fingers.current.set(event.pointerId, event.clientX);
+    refresh(event.currentTarget);
   };
 
   // Vale para levantar el dedo, para una cancelación del sistema (una llamada,
   // un gesto del navegador) y para la pérdida de la captura.
   const onPointerEnd = (event: PointerEvent<HTMLElement>): void => {
-    if (finger.current?.pointerId !== event.pointerId) return;
-    setDirection(event.currentTarget, event.pointerId, undefined);
-    finger.current = null;
+    if (!fingers.current.delete(event.pointerId)) return;
+    refresh(event.currentTarget);
   };
 
   return (
@@ -126,8 +142,9 @@ function ActionButton({
   actions,
 }: PadButton & TouchPadProps) {
   const onPointerDown = (event: PointerEvent<HTMLButtonElement>): void => {
-    // Evita que el botón se quede con el foco: con el foco en un botón, el
-    // teclado deja de ser del juego (ver KEYBOARD_PASSTHROUGH_SELECTORS).
+    // Evita que el botón se quede con el foco, que debe seguir en el
+    // escenario: con el foco en un botón, el teclado deja de ser del juego
+    // (ver KEYBOARD_PASSTHROUGH_SELECTORS).
     event.preventDefault();
     event.currentTarget.setPointerCapture(event.pointerId);
     event.currentTarget.dataset.pressed = "true";
