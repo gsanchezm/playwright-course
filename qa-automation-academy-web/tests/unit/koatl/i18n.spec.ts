@@ -33,6 +33,9 @@ test.describe("i18n — huecos de una plantilla", () => {
     { title: "un hueco sin valor se deja tal cual", template: "Hola, {name}", params: {}, expected: "Hola, {name}" },
     { title: "un valor que nadie pide se ignora", template: "Estante", params: { count: 3 }, expected: "Estante" },
     { title: "unas llaves vacías no son un hueco", template: "Objeto {}", params: { count: 3 }, expected: "Objeto {}" },
+    // Todo objeto hereda propiedades como toString: no son valores que alguien
+    // haya pasado, así que el hueco se queda sin rellenar.
+    { title: "un hueco con nombre de propiedad heredada no se rellena solo", template: "Valor: {toString}", params: {}, expected: "Valor: {toString}" },
   ];
 
   for (const testCase of CASES) {

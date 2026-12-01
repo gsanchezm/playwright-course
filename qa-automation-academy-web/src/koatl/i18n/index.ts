@@ -33,8 +33,10 @@ export function t(key: MessageKey, lang: Lang = DEFAULT_LANG): string {
 
 /** Sustituye los `{nombre}` de la plantilla; un hueco sin valor se deja tal cual. */
 export function interpolate(template: string, params: MessageParams): string {
+  // hasOwn y no `in`: `in` también ve lo heredado (toString, constructor…), que
+  // nadie pasó como valor.
   return template.replace(/\{(\w+)\}/g, (placeholder, name: string) =>
-    name in params ? String(params[name]) : placeholder,
+    Object.hasOwn(params, name) ? String(params[name]) : placeholder,
   );
 }
 
