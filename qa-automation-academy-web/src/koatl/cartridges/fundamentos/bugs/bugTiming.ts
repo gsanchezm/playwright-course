@@ -1,0 +1,51 @@
+// Ventanas de tiempo de un bug. Solo tipos y funciones puras: no importa Phaser
+// ni lleva reloj propio, así que también se puede probar sin navegador.
+import type { BugTuning } from "../config";
+import type { BugSignals } from "./bugStates";
+
+/** Los datos de ajuste que son plazos. */
+export type BugTimeWindows = Pick<BugTuning, "revealMs" | "windupMs">;
+
+/** Las señales del bug que dependen del tiempo. */
+export type BugTimedSignals = Pick<BugSignals, "revealOver" | "windupOver">;
+
+export type BugTimedSignalsInput = {
+  /** El instante actual del reloj del juego, en ms. */
+  readonly now: number;
+  /** Cuándo entró el bug a su estado actual. */
+  readonly stateSince: number;
+  readonly tuning: BugTimeWindows;
+};
+
+/**
+ * Qué plazos se han cumplido desde que el bug entró a su estado. Cada plazo
+ * incluye su borde: a los 3000 ms exactos de una pausa de 3000 ms, se acabó.
+ * La tabla de estados decide cuál de los dos le importa a cada estado.
+ */
+export function bugTimedSignals({
+  now,
+  stateSince,
+  tuning,
+}: BugTimedSignalsInput): BugTimedSignals {
+  const inState = now - stateSince;
+
+  return {
+    revealOver: inState >= tuning.revealMs,
+    windupOver: inState >= tuning.windupMs,
+  };
+}
+
+const EVEN = 2;
+
+/**
+ * Parpadeo: visible en los tramos pares, invisible en los impares. `elapsedMs`
+ * es lo que lleva parpadeando y `blinkMs` lo que dura cada tramo.
+ */
+export function blinkVisible(elapsedMs: number, blinkMs: number): boolean {
+  return Math.floor(elapsedMs / blinkMs) % EVEN === 0;
+}
+
+/** Opacidad de algo que se desvanece: de 1 a 0 en `fadeMs`, y ahí se queda. */
+export function fadeAlpha(elapsedMs: number, fadeMs: number): number {
+  return Math.max(0, 1 - elapsedMs / fadeMs);
+}

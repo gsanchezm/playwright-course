@@ -31,6 +31,17 @@ export type HeroTuning = {
   readonly beamDurationMs: number;
   /** Tiempo mínimo entre el inicio de un ataque y el del siguiente, en ms. */
   readonly attackCooldownMs: number;
+  /** Puntos de vida con los que entra a la sala. */
+  readonly maxHp: number;
+  /** Tras un golpe, cuánto tiempo no puede recibir otro, en ms de reloj de juego. */
+  readonly invulnerableMs: number;
+  /** Tras un golpe, cuánto tiempo sale despedido sin poder dirigirse, en ms. */
+  readonly hurtMs: number;
+  /** Velocidad del retroceso al recibir un golpe, en px/s: hacia atrás y hacia arriba. */
+  readonly knockbackSpeedX: number;
+  readonly knockbackSpeedY: number;
+  /** Opacidad del héroe mientras es invulnerable (1 = opaco): se ve que no le pueden dar. */
+  readonly invulnerableAlpha: number;
 };
 
 export const HERO_TUNING: HeroTuning = {
@@ -47,6 +58,71 @@ export const HERO_TUNING: HeroTuning = {
   beamHeight: 10,
   beamDurationMs: 120,
   attackCooldownMs: 350,
+  maxHp: 3,
+  invulnerableMs: 1200,
+  hurtMs: 250,
+  knockbackSpeedX: 120,
+  knockbackSpeedY: 160,
+  invulnerableAlpha: 0.5,
+};
+
+/**
+ * Comportamiento de los bugs. Como con el héroe, cambiar cómo se sienten es
+ * cambiar un número de aquí.
+ */
+export type BugTuning = {
+  /** Caja de colisión, en píxeles lógicos. */
+  readonly width: number;
+  readonly height: number;
+  /** Gravedad del bug, en px/s²: si persiguiendo se sale de una plataforma, cae. */
+  readonly gravity: number;
+  /** Velocidad al patrullar, en px/s. */
+  readonly patrolSpeed: number;
+  /** Velocidad al perseguir, en px/s. Menor que la del héroe: se le puede dejar atrás. */
+  readonly chaseSpeed: number;
+  /** A esta distancia o menos del héroe, en px, el bug que persigue ya llegó y se queda quieto. */
+  readonly chaseReach: number;
+  /**
+   * Pausa de lectura, en ms de reloj de juego: lo que el bug queda congelado,
+   * con su afirmación a la vista, antes de mostrarse el veredicto.
+   */
+  readonly revealMs: number;
+  /** Anuncio del ataque, en ms: lo que un mito espera, parpadeando, antes de perseguir. */
+  readonly windupMs: number;
+  /** Cada cuánto cambia de visible a invisible mientras anuncia, en ms. */
+  readonly windupBlinkMs: number;
+  /**
+   * Si un golpe de haz derrota al mito mientras anuncia su ataque. En false, el
+   * anuncio es invulnerable y solo cae persiguiendo. Es un dato para poder
+   * invertirlo después de jugarlo.
+   */
+  readonly vulnerableDuringWindup: boolean;
+  /** Cuánto tarda en desvanecerse un bug ya resuelto, en ms. */
+  readonly fadeMs: number;
+};
+
+export const BUG_TUNING: BugTuning = {
+  width: 16,
+  height: 14,
+  gravity: 900,
+  patrolSpeed: 30,
+  chaseSpeed: 60,
+  chaseReach: 1,
+  revealMs: 3000,
+  windupMs: 800,
+  windupBlinkMs: 100,
+  vulnerableDuringWindup: false,
+  fadeMs: 300,
+};
+
+/** Las escamas que sueltan los bugs resueltos. */
+export type ScaleTuning = {
+  /** Lado del cuadrado, en píxeles lógicos. */
+  readonly size: number;
+};
+
+export const SCALE_TUNING: ScaleTuning = {
+  size: 6,
 };
 
 /**
@@ -58,4 +134,14 @@ export const FUNDAMENTOS_COLORS = {
   solid: 0x1b222c,
   hero: 0xe8e6df,
   beam: 0xffe9a8,
+  /** Un bug con el veredicto todavía oculto. */
+  bugHidden: 0x9a8fb5,
+  /**
+   * Veredicto. Son los semánticos del proyecto, los mismos valores que los
+   * tokens koatl-pass y koatl-fail de tailwind.config.ts: verdad = pass,
+   * mito = fail. tests/unit/koatl/roomData.spec.ts comprueba que coinciden.
+   */
+  bugTrue: 0x3ddc84,
+  bugMyth: 0xe5484d,
+  scale: 0x8fd3ff,
 } as const;

@@ -109,6 +109,19 @@ export const KEY_BINDINGS: ReadonlyMap<string, Action> = new Map<string, Action>
 ]);
 
 /**
+ * Cómo se le nombra a quien juega la tecla de una acción: la primera de la
+ * tabla. De una tecla de letra se dice la letra ("KeyJ" → "J").
+ */
+export function keyCapFor(action: Action): string {
+  const [code = ""] =
+    [...KEY_BINDINGS].find(([, bound]) => bound === action) ?? [];
+  return code.replace(LETTER_KEY_PREFIX, "");
+}
+
+// event.code de una tecla de letra: "KeyJ", "KeyA"…
+const LETTER_KEY_PREFIX = /^Key/;
+
+/**
  * Con el foco en uno de estos elementos, la tecla es suya y no del juego: en un
  * campo editable se escribe; en un control interactivo, Espacio y Enter lo
  * activan. El juego ni actúa ni cancela la tecla.
