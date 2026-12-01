@@ -1840,17 +1840,11 @@ test.describe("Koatl — escala y disposición", () => {
     // canvas empieza donde ella acaba, y por eso nunca tapa al héroe.
     await page.setViewportSize({ width: 851, height: 393 });
     await expect(textZoneOf(page)).toBeVisible();
-    await expect
-      .poll(async () => {
-        const stage = await boxOf(stageOf(page));
-        const fitted = await boxOf(canvas);
-        // El canvas llena su caja al menos en un eje (Scale.FIT).
-        return (
-          Math.abs(fitted.width - stage.width) < 1 ||
-          Math.abs(fitted.height - stage.height) < 1
-        );
-      })
-      .toBe(true);
+    // La franja deja al escenario una caja de 579×297. Ajustado a ella, cada
+    // píxel lógico mediría 4.54 píxeles físicos; 4 exactos son el 88 % de ese
+    // tamaño, por encima del 85 % que pide la regla de escala: se queda con 4.
+    // (Antes de existir la franja la caja era más alta y aquí salía el ajuste.)
+    await expect.poll(physicalScale).toBeCloseTo(4, 2);
     const landscape = {
       canvas: await boxOf(canvas),
       zone: await boxOf(textZoneOf(page)),
@@ -1860,6 +1854,14 @@ test.describe("Koatl — escala y disposición", () => {
     };
     expect(landscape.zone.height).toBeGreaterThanOrEqual(TEXT_ZONE_MIN);
     expect(landscape.zone.bottom).toBeLessThanOrEqual(landscape.canvas.y);
+    // La medida queda en el informe, junto a las de los tests de escala.
+    testInfo.annotations.push({
+      type: "escala",
+      description:
+        `móvil horizontal 851×393 a densidad ${pixelRatio}: ` +
+        `canvas ${Math.round(landscape.canvas.width)}×${Math.round(landscape.canvas.height)} px CSS, ` +
+        `zona de texto de ${Math.round(landscape.zone.height)} px de alto`,
+    });
     expect(landscape.move.right).toBeLessThanOrEqual(landscape.canvas.x);
     expect(landscape.jump.x).toBeGreaterThanOrEqual(landscape.canvas.right);
     expect(landscape.attack.x).toBeGreaterThanOrEqual(landscape.canvas.right);
