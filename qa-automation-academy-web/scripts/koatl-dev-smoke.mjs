@@ -134,8 +134,10 @@ try {
   // 1. Primera entrada.
   await page.goto(`${BASE_URL}/koatl/fundamentos`);
   await page.waitForSelector(HERO_READY);
-  const devMode = await page.evaluate(() => Boolean(window.__vite_plugin_react_preamble_installed__));
-  check("corre en modo desarrollo (React Refresh de Vite activo)", devMode);
+  // Vite solo inyecta su cliente (/@vite/client) cuando sirve en desarrollo; y
+  // en desarrollo React usa su build de desarrollo, donde StrictMode monta doble.
+  const devMode = (await page.locator('script[src*="@vite/client"]').count()) > 0;
+  check("la página viene del servidor de desarrollo de Vite", devMode);
   check("primera entrada: un solo canvas", (await canvasCount(page)) === 1, `${await canvasCount(page)} canvas`);
 
   // 2. Un solo juego vivo, aunque StrictMode haya montado la página dos veces.
