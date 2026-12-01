@@ -440,16 +440,10 @@ test.describe("Koatl — estados del estante", () => {
     });
   }
 
-  test("un cartucho bloqueado sigue bloqueado aunque tenga progreso", async ({
-    page,
-  }) => {
-    await seedProgress(page, { cartridges: { fortaleza: COMPLETED } });
-    await page.goto("/koatl");
-
-    const fortaleza = cardOf(page, "Fortaleza");
-    await expect(fortaleza).toContainText("Bloqueado");
-    await expect(fortaleza.getByRole("link")).toHaveCount(0);
-  });
+  // Que un cartucho bloqueado siga bloqueado aunque tenga progreso guardado es
+  // la precedencia de resolveShelfState, una función pura: sus ocho
+  // combinaciones están en tests/unit/koatl/shelf.spec.ts. Aquí se queda lo que
+  // se VE con cada estado.
 
   test("en un cartucho bloqueado los rombos de nivel también van desaturados", async ({
     page,
@@ -475,29 +469,23 @@ test.describe("Koatl — estados del estante", () => {
 
   // Lo que hay en localStorage no es de fiar: puede estar corrupto, venir de
   // otra versión o haberlo tocado alguien a mano. El hub debe ignorarlo.
-  const BROKEN_VALUES = [
-    { title: "no es JSON", raw: "{esto no es json" },
-    { title: "JSON con otra forma", raw: JSON.stringify({ cartridges: 7 }) },
-    {
-      title: "campos de tipo incorrecto",
-      raw: JSON.stringify({
-        cartridges: { fundamentos: { ...COMPLETED, completed: "sí" } },
-      }),
-    },
-  ];
+  //
+  // Aquí va UN caso, el más bruto, y comprueba lo que solo se ve con la página
+  // entera: que el estante se pinta igual y que no salta ningún error. Qué
+  // valores se rechazan y por qué es lógica pura de save/progress.ts: esos
+  // casos, uno por fila, están en tests/unit/koatl/progress.spec.ts.
+  test("un progreso guardado corrupto se ignora y el hub sigue en pie", async ({
+    page,
+  }) => {
+    const errors = trackPageErrors(page);
+    await seedStorage(page, "{esto no es json");
+    await page.goto("/koatl");
 
-  for (const broken of BROKEN_VALUES) {
-    test(`progreso inválido (${broken.title}) se ignora`, async ({ page }) => {
-      const errors = trackPageErrors(page);
-      await seedStorage(page, broken.raw);
-      await page.goto("/koatl");
-
-      await expect(
-        shelfOf(page).getByRole("link", { name: /Fundamentos/ }),
-      ).toHaveAttribute("data-state", "available");
-      expect(errors).toEqual([]);
-    });
-  }
+    await expect(
+      shelfOf(page).getByRole("link", { name: /Fundamentos/ }),
+    ).toHaveAttribute("data-state", "available");
+    expect(errors).toEqual([]);
+  });
 });
 
 test.describe("Koatl — accesibilidad del hub", () => {
@@ -1388,30 +1376,37 @@ test.describe("Koatl — escala y disposición", () => {
   //   2. Si ese factor desaprovecha demasiada pantalla (queda por debajo del
   //      85 % de lo que daría ajustar el canvas a su caja), se ajusta a la caja.
   //
+  // La regla en sí es una función pura, y sus casos (todas las ventanas del
+  // proyecto y los bordes del 85 %) están en tests/unit/koatl/scaleChoice.spec.ts.
+  // Aquí quedan tres ventanas: una por cada cosa que solo se puede comprobar
+  // con un navegador de verdad.
+  //
+  //   1440×900          el tope entero se aplica: el canvas NO llena su caja;
+  //   1440×789          sin tope, el canvas se ajusta a la caja que deja la página;
+  //   393×851 a 2.75    la densidad de la pantalla llega hasta la regla.
+  //
   // Cada caso es una ventana distinta: tamaño, densidad y si es táctil.
-  // `expected` es el factor en píxeles físicos, o "fit" si gana el ajuste.
   type ScaleCase = {
     title: string;
     viewport: { width: number; height: number };
     pixelRatio: number;
     touch: boolean;
-    expected: number | "fit";
+    /** Lo que debe medirse en pantalla. */
+    expected: {
+      /** Píxeles físicos por cada píxel lógico. */
+      physicalScale: number;
+      /** El canvas llena su caja al menos en un eje (ajuste, sin tope). */
+      fitsItsBox: boolean;
+    };
   };
   const SCALE_CASES: ScaleCase[] = [
-    { title: "1440×900", viewport: { width: 1440, height: 900 }, pixelRatio: 1, touch: false, expected: 4 },
-    { title: "1366×768", viewport: { width: 1366, height: 768 }, pixelRatio: 1, touch: false, expected: 3 },
-    { title: "1920×1080", viewport: { width: 1920, height: 1080 }, pixelRatio: 1, touch: false, expected: 5 },
+    { title: "1440×900 (entero: 4 píxeles físicos)", viewport: { width: 1440, height: 900 }, pixelRatio: 1, touch: false, expected: { physicalScale: 4, fitsItsBox: false } },
     // Cabría 3×, pero se quedaría en el 84 % de lo que da el ajuste: no compensa.
-    { title: "1440×789", viewport: { width: 1440, height: 789 }, pixelRatio: 1, touch: false, expected: "fit" },
-    { title: "1366×657", viewport: { width: 1366, height: 657 }, pixelRatio: 1, touch: false, expected: "fit" },
-    { title: "600×400", viewport: { width: 600, height: 400 }, pixelRatio: 1, touch: false, expected: "fit" },
+    // La caja mide 645 px de alto (789 menos la barra y la zona de texto), y el
+    // canvas lógico mide 180: ajustado, cada píxel lógico ocupa 645 / 180.
+    { title: "1440×789 (ajustado a la caja)", viewport: { width: 1440, height: 789 }, pixelRatio: 1, touch: false, expected: { physicalScale: 645 / 180, fitsItsBox: true } },
     // Con densidad 2.75, tres píxeles físicos por píxel lógico son 1.09 en CSS.
-    { title: "móvil vertical 393×851 a densidad 2.75", viewport: { width: 393, height: 851 }, pixelRatio: 2.75, touch: true, expected: 3 },
-    { title: "móvil horizontal 851×393 a densidad 2.75", viewport: { width: 851, height: 393 }, pixelRatio: 2.75, touch: true, expected: "fit" },
-    // La misma tableta, dos densidades: con 1 solo cabe 2× (el 70 %); con 2
-    // caben 5 píxeles físicos, que son 2.5 en CSS (el 88 %).
-    { title: "tableta 1180×820 a densidad 1", viewport: { width: 1180, height: 820 }, pixelRatio: 1, touch: true, expected: "fit" },
-    { title: "tableta 1180×820 a densidad 2", viewport: { width: 1180, height: 820 }, pixelRatio: 2, touch: true, expected: 5 },
+    { title: "móvil vertical 393×851 a densidad 2.75 (entero: 3 píxeles físicos)", viewport: { width: 393, height: 851 }, pixelRatio: 2.75, touch: true, expected: { physicalScale: 3, fitsItsBox: false } },
   ];
 
   for (const scaleCase of SCALE_CASES) {
@@ -1445,13 +1440,12 @@ test.describe("Koatl — escala y disposición", () => {
         };
       };
 
-      if (scaleCase.expected === "fit") {
-        await expect.poll(async () => (await measure()).fitsItsBox).toBe(true);
-      } else {
-        await expect
-          .poll(async () => (await measure()).physicalScale)
-          .toBeCloseTo(scaleCase.expected, 2);
-      }
+      // Una sola comprobación para todos los casos, sin "si es este caso, mira
+      // esto otro": cada fila dice las dos cosas que deben medirse.
+      await expect.poll(measure).toEqual({
+        physicalScale: expect.closeTo(scaleCase.expected.physicalScale, 2),
+        fitsItsBox: scaleCase.expected.fitsItsBox,
+      });
 
       // Deja la medida en el informe: juntas, las anotaciones de estos tests
       // son la tabla de escala del proyecto.
@@ -1680,6 +1674,89 @@ test.describe("Koatl — pad táctil", () => {
     await expect(stage).toHaveAttribute("data-hero-state", "idle");
   });
 
+  // Al pausarse, el juego suelta todas las acciones. El pad recuerda por su
+  // cuenta qué dedos tiene encima, así que tiene que olvidarlos también: queda
+  // igual que el teclado tras una pausa. Lo que seguía mantenido no se reanuda
+  // solo; hay que levantar el dedo y volver a tocar.
+  const loseFocus = (page: Page) =>
+    page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  const regainFocus = (page: Page) =>
+    page.evaluate(() => window.dispatchEvent(new Event("focus")));
+
+  test("tras una pausa, la zona de dirección se apaga y no reanuda sola", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const zone = moveZoneOf(page);
+    const fingers = await createFingers(page);
+    const rightHalf = await pointIn(zone, 0.8);
+
+    await fingers.down(0, rightHalf);
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    await expect(zone).toHaveAttribute("data-direction", "right");
+
+    // La ventana pierde el foco con el dedo todavía apoyado.
+    await loseFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "paused");
+    // El resaltado no puede seguir diciendo "derecha": esa acción ya se soltó.
+    await expect(zone).toHaveAttribute("data-direction", "");
+
+    await regainFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "running");
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+
+    // El dedo sigue apoyado y se desliza a la otra mitad: no cuenta. Para
+    // probar que NO pasa nada tiene que correr el reloj del juego: otro dedo
+    // salta en el sitio, y al aterrizar el héroe sigue en la misma X.
+    const samples = await recordHero(page);
+    await fingers.move(0, await pointIn(zone, 0.2));
+    await fingers.tap(1, await pointIn(jumpButtonOf(page)));
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+    const positions = new Set((await samples()).map((sample) => sample.x));
+    expect(positions.size, "el héroe no debe moverse en horizontal").toBe(1);
+    await expect(zone).toHaveAttribute("data-direction", "");
+
+    // Levantar el dedo y volver a tocar: la zona manda otra vez.
+    await fingers.up(0);
+    await fingers.down(0, rightHalf);
+    await expect(stage).toHaveAttribute("data-hero-state", "run");
+    await expect(zone).toHaveAttribute("data-direction", "right");
+    await fingers.up(0);
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+  });
+
+  test("tras una pausa, un botón que seguía pulsado se apaga y vuelve a servir", async ({
+    page,
+  }) => {
+    await openCartridge(page);
+    const stage = stageOf(page);
+    const jump = jumpButtonOf(page);
+    const jumpPoint = await pointIn(jump);
+    const fingers = await createFingers(page);
+    const samples = await recordHero(page);
+
+    // El dedo se queda en el botón: un salto completo (uno por pulsación).
+    await fingers.down(0, jumpPoint);
+    await expect(jump).toHaveAttribute("data-pressed", "true");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+
+    await loseFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "paused");
+    // El botón no puede seguir dibujado como pulsado: su acción ya se soltó.
+    await expect(jump).not.toHaveAttribute("data-pressed");
+
+    await regainFocus(page);
+    await expect(stage).toHaveAttribute("data-game", "running");
+
+    // Levantar el dedo y volver a tocar: salta otra vez.
+    await fingers.up(0);
+    await fingers.tap(0, jumpPoint);
+    await expect
+      .poll(async () => statesOf(await samples()))
+      .toEqual([...FULL_JUMP, "jump", "fall", "idle"]);
+  });
+
   test("moverse y saltar a la vez, con dos dedos", async ({ page }) => {
     await openCartridge(page);
     const fingers = await createFingers(page);
@@ -1705,12 +1782,19 @@ test.describe("Koatl — pad táctil", () => {
     expect(airborne.at(-1)!.x).toBeGreaterThan(airborne[0].x);
   });
 
-  test("atacar con el pad respeta el enfriamiento", async ({ page }) => {
+  // El enfriamiento ya se prueba con el teclado ("movimiento con teclado") y,
+  // milisegundo a milisegundo, en tests/unit/koatl/heroTiming.spec.ts. Del pad
+  // solo falta ver que el botón llega hasta el juego: un toque, un ataque.
+  test("tocar el botón de atacar lanza un ataque", async ({ page }) => {
     await openCartridge(page);
     const fingers = await createFingers(page);
-    const attackPoint = await pointIn(attackButtonOf(page));
+    const samples = await recordHero(page);
 
-    await expectCooldownRespected(page, () => fingers.tap(0, attackPoint));
+    await fingers.tap(0, await pointIn(attackButtonOf(page)));
+
+    await expect
+      .poll(async () => statesOf(await samples()))
+      .toEqual(["idle", "attack", "idle"]);
   });
 
   test("controles de 48 px o más, sin selección, menú ni gestos del navegador", async ({

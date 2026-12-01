@@ -1,4 +1,4 @@
-# Suite e2e de la web (Playwright) en cada pull request que la toque.
+# Tests de la web (Playwright): primero los unitarios, después la suite e2e.
 #
 # Corre en Actions para que el resultado no dependa de la máquina de quien abre
 # el PR (memoria libre, puerto ocupado, fuentes instaladas). El informe HTML se
@@ -6,15 +6,26 @@
 name: e2e
 
 on:
+  # En cada pull request que toque la web.
   pull_request:
     paths:
       - "qa-automation-academy-web/**"
       # También este archivo: si no, un cambio al workflow se fusionaría sin probar.
       - ".github/workflows/e2e.yml"
+  # Y después de cada merge: main queda verificado, y las cachés que guarda esta
+  # corrida (paquetes y navegadores) les sirven a los PR siguientes. Una caché
+  # guardada desde un PR solo la ve ese PR; una guardada desde main la ven todos.
+  push:
+    branches: [main]
+    paths:
+      - "qa-automation-academy-web/**"
+      - ".github/workflows/e2e.yml"
 
-# Un push nuevo al mismo PR cancela la corrida anterior: solo importa el último commit.
+# Un push nuevo al mismo PR cancela la corrida anterior: solo importa el último
+# commit. En main no hay número de PR, y ahí cada commit lleva su propio grupo
+# (su SHA): un merge nunca cancela la verificación del merge anterior.
 concurrency:
-  group: e2e-${{ github.event.pull_request.number }}
+  group: e2e-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: true
 
 permissions:
@@ -45,6 +56,12 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      # Los unitarios van primero: no necesitan navegador ni build y tardan
+      # segundos. Si una función pura está rota, la corrida falla aquí, antes de
+      # bajar Chromium y de construir la web.
+      - name: Run the unit tests
+        run: pnpm test:unit
 
       # Los navegadores pesan cientos de MB y solo cambian con la versión de
       # Playwright: esa versión es la clave de su caché.

@@ -35,6 +35,13 @@ export type ActionWriter = {
 export type ActionState = ActionWriter & {
   /** Suelta todo (al perder el foco, por ejemplo). */
   releaseAll(): void;
+  /**
+   * Avisa cada vez que se suelta todo; devuelve la función que cancela el
+   * aviso. Es para las fuentes que recuerdan por su cuenta qué tienen pulsado
+   * (el pad táctil recuerda qué dedos tiene encima): con el aviso lo olvidan
+   * también, y para volver a pulsar hay que soltar y tocar de nuevo.
+   */
+  onReleaseAll(listener: () => void): () => void;
   /** Una vez por cuadro: devuelve la foto y olvida las pulsaciones ya vistas. */
   sample(): ActionFrame;
 };
@@ -45,6 +52,7 @@ export function createActionState(): ActionState {
     ACTIONS.map((action) => [action, new Set<ActionHolder>()]),
   );
   const pressed = new Set<Action>();
+  const releaseListeners = new Set<() => void>();
   const holdersOf = (action: Action) => holders.get(action) ?? new Set();
 
   return {
@@ -60,6 +68,14 @@ export function createActionState(): ActionState {
     releaseAll() {
       holders.forEach((holding) => holding.clear());
       pressed.clear();
+      // Al final: quien recibe el aviso ya ve todo suelto.
+      releaseListeners.forEach((listener) => listener());
+    },
+    onReleaseAll(listener) {
+      releaseListeners.add(listener);
+      return () => {
+        releaseListeners.delete(listener);
+      };
     },
     sample() {
       const down = new Set(ACTIONS.filter((action) => holdersOf(action).size > 0));
