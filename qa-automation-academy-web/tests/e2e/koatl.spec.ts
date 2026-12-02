@@ -2344,8 +2344,12 @@ test.describe("Koatl — bugs con afirmación", () => {
       "reveal",
       "dissolved",
     ]);
-    expect(dissolved.bugSince - revealed.bugSince).toBeGreaterThanOrEqual(
-      readingPauseOf(TRUE_CLAIM),
+    const read = dissolved.bugSince - revealed.bugSince;
+    expect(read).toBeGreaterThanOrEqual(readingPauseOf(TRUE_CLAIM));
+    // Ni menos ni más: el veredicto llega en el primer cuadro en que la pausa
+    // se cumple. Si tardase lo que una palabra más, la cuenta sería otra.
+    expect(read).toBeLessThan(
+      readingPauseOf(TRUE_CLAIM) + BUG_TUNING.revealMsPerWord,
     );
 
     // La escama queda donde estaba el bug: se recoge al pasar por encima.
@@ -2386,8 +2390,11 @@ test.describe("Koatl — bugs con afirmación", () => {
       "windup",
       "chase",
     ]);
-    expect(windup.bugSince - revealed.bugSince).toBeGreaterThanOrEqual(
-      readingPauseOf(MYTH_CLAIM),
+    const read = windup.bugSince - revealed.bugSince;
+    expect(read).toBeGreaterThanOrEqual(readingPauseOf(MYTH_CLAIM));
+    // Y no más: cada bug espera lo de SU afirmación, no lo de la más larga.
+    expect(read).toBeLessThan(
+      readingPauseOf(MYTH_CLAIM) + BUG_TUNING.revealMsPerWord,
     );
     expect(chase.bugSince - windup.bugSince).toBeGreaterThanOrEqual(
       BUG_TUNING.windupMs,
