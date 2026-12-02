@@ -3,9 +3,13 @@
 //
 // En pixel-art cada píxel lógico debe ocupar un número ENTERO de píxeles
 // físicos de la pantalla; si no, unos se pintan más anchos que otros. Un píxel
-// físico no es un píxel CSS: en una pantalla de densidad 2 (devicePixelRatio =
-// 2), un factor CSS de 2.5 son 5 píxeles físicos exactos, y un factor CSS de 3
-// en una pantalla de densidad 1.25 son 3.75: ya no es entero.
+// físico no es un píxel CSS: en una pantalla de densidad 1.25 (devicePixelRatio
+// = 1.25, Windows al 125 %), un factor CSS de 4 son 5 píxeles físicos exactos,
+// y un factor CSS de 3 son 3.75: ya no es entero.
+//
+// Eso vale para pantallas de densidad baja, donde un píxel físico se ve. En una
+// pantalla densa (densidad 2 o más: un móvil, un portátil de alta resolución)
+// no se busca el entero: el canvas se ajusta siempre a su caja.
 
 export type ScaleInput = {
   /** Factor CSS que daría ajustar el canvas a su caja (Scale.FIT). */
@@ -14,6 +18,8 @@ export type ScaleInput = {
   readonly pixelRatio: number;
   /** Fracción mínima de `fitScale` que debe alcanzar la escala entera. */
   readonly minShareOfFit: number;
+  /** Densidad de pantalla a partir de la cual siempre se ajusta a la caja. */
+  readonly fitFromPixelRatio: number;
 };
 
 export type ScaleChoice =
@@ -45,11 +51,15 @@ const FIT_CASES: readonly ((candidate: Candidate) => boolean)[] = [
   // El entero cabe, pero desaprovecha demasiada pantalla.
   (candidate) =>
     candidate.cssScale < candidate.fitScale * candidate.minShareOfFit,
+  // Pantalla densa: sus píxeles físicos son tan pequeños que no se nota que un
+  // píxel lógico mida 4 y el de al lado 5. Lo que sí se nota es la pantalla que
+  // el entero deja sin usar: en un móvil, hasta una quinta parte del ancho.
+  (candidate) => candidate.pixelRatio >= candidate.fitFromPixelRatio,
 ];
 
 /**
  * El mayor factor entero, medido en píxeles físicos, que quepa en la caja; o
- * el ajuste a la caja si ese factor se queda corto.
+ * el ajuste a la caja si ese factor se queda corto o la pantalla es densa.
  */
 export function chooseScale(input: ScaleInput): ScaleChoice {
   const physicalScale = Math.floor(

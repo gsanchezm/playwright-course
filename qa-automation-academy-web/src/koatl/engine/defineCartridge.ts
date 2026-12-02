@@ -4,7 +4,10 @@ import type {
   CartridgeContext,
   CartridgeId,
 } from "@/koatl/cartridges";
-import { INTEGER_SCALE_MIN_SHARE_OF_FIT } from "./config";
+import {
+  FIT_FROM_PIXEL_RATIO,
+  INTEGER_SCALE_MIN_SHARE_OF_FIT,
+} from "./config";
 import { createGame, destroyGame } from "./createGame";
 import { attachFocusPause } from "./focusPause";
 import { attachIntegerScale } from "./integerScale";
@@ -46,6 +49,7 @@ export function defineCartridge({ id, scenes }: CartridgeDefinition): Cartridge 
     created.events.once(Phaser.Core.Events.READY, () => {
       attachIntegerScale(created.scale, {
         minShareOfFit: INTEGER_SCALE_MIN_SHARE_OF_FIT,
+        fitFromPixelRatio: FIT_FROM_PIXEL_RATIO,
         // La densidad de píxeles sale de la ventana del contenedor, que llega
         // por parámetro: aquí no se lee ningún global.
         pixelRatio: () =>

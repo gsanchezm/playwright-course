@@ -1,40 +1,34 @@
 import Phaser from "phaser";
-import type { EventSink, KoatlEvents } from "@/koatl/engine/events";
 import { createGameClock } from "@/koatl/engine/gameClock";
 import type { ActionState } from "@/koatl/engine/input";
-import type { HeroTuning } from "./config";
-import { createHero, type Hero } from "./hero/createHero";
-import { buildRoom, followInRoom } from "./rooms/buildRoom";
-import type { RoomData } from "./rooms/types";
+import { followInRoom } from "./rooms/buildRoom";
+import {
+  createRoomPlay,
+  type RoomColors,
+  type RoomPlay,
+  type RoomPlayDeps,
+} from "./rooms/createRoomPlay";
 
 const SCENE_KEY = "fundamentos:room";
 
-export type RoomSceneDeps = {
-  readonly room: RoomData;
-  readonly tuning: HeroTuning;
-  readonly colors: {
-    readonly background: number;
-    readonly solid: number;
-    readonly hero: number;
-    readonly beam: number;
-  };
+export type RoomSceneDeps = Omit<RoomPlayDeps, "colors"> & {
+  readonly colors: RoomColors & { readonly background: number };
   readonly actions: Pick<ActionState, "sample">;
-  readonly events: EventSink<KoatlEvents>;
 };
 
 /**
- * Una sala jugable: la sala (datos), el héroe y la cámara.
+ * Una sala jugable: lo que se juega en ella (createRoomPlay) y la cámara.
  *
  * EXCEPCIÓN a "composición sobre herencia": Phaser solo ejecuta escenas que
  * extiendan Phaser.Scene (es quien inyecta `this.add`, `this.physics`,
  * `this.cameras`…). Por eso la clase se deja delgada: recibe sus dependencias
- * por parámetro, y todo lo que hace lo delega en fábricas (buildRoom,
- * createHero) que sí son composición.
+ * por parámetro, y todo lo que pasa en la sala lo delega en createRoomPlay,
+ * que a su vez compone fábricas (sala, héroe, bugs, escamas).
  */
 export class RoomScene extends Phaser.Scene {
   private readonly deps: RoomSceneDeps;
   private readonly clock = createGameClock();
-  private hero: Hero | undefined;
+  private play: RoomPlay | undefined;
 
   constructor(deps: RoomSceneDeps) {
     super(SCENE_KEY);
@@ -42,21 +36,19 @@ export class RoomScene extends Phaser.Scene {
   }
 
   create(): void {
-    const { room, tuning, colors, events } = this.deps;
+    const { room, colors, events } = this.deps;
     const camera = this.cameras.main;
     camera.setBackgroundColor(colors.background);
 
-    const solids = buildRoom(this, room, colors.solid);
-    const hero = createHero(this, { spawn: room.spawn, tuning, colors });
-    this.physics.add.collider(hero.sprite, solids);
-    followInRoom(camera, hero.sprite, room);
-    this.hero = hero;
+    const play = createRoomPlay(this, this.deps);
+    followInRoom(camera, play.hero.sprite, room);
+    this.play = play;
 
     // El estado se publica después de pintar: lo publicado es exactamente lo
     // que hay en pantalla en ese cuadro (la cámara ya siguió al héroe).
     this.events.on(Phaser.Scenes.Events.RENDER, () => {
       events.emit("state", {
-        ...hero.snapshot(),
+        ...play.snapshot(),
         "camera-x": Math.round(camera.scrollX),
       });
     });
@@ -64,6 +56,6 @@ export class RoomScene extends Phaser.Scene {
 
   update(_time: number, delta: number): void {
     // Una foto de las acciones y una hora de juego por cuadro, para todos.
-    this.hero?.update(this.deps.actions.sample(), this.clock.advance(delta));
+    this.play?.update(this.deps.actions.sample(), this.clock.advance(delta));
   }
 }

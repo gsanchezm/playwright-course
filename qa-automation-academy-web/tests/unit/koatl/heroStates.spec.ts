@@ -13,8 +13,9 @@ import {
 // cuadro, y sale la transición que toca. No hay Phaser, ni teclas, ni reloj:
 // por eso se prueba aquí, sin navegador, con una fila por caso.
 
-// Un héroe quieto en el suelo, sin pedir nada y sin ataque en curso. Cada caso
-// dice solo en qué se diferencia de este punto de partida.
+// Un héroe quieto en el suelo, sin pedir nada, sin ataque en curso y sin que
+// nadie lo golpee. Cada caso dice solo en qué se diferencia de este punto de
+// partida.
 const STANDING_STILL: HeroSignals = {
   grounded: true,
   rising: false,
@@ -22,6 +23,8 @@ const STANDING_STILL: HeroSignals = {
   jumpRequested: false,
   attackRequested: false,
   attackOver: true,
+  hurtRequested: false,
+  hurtOver: true,
 };
 
 // En el aire: subiendo (recién saltado) o cayendo.
@@ -82,6 +85,28 @@ const TRANSITIONS: readonly TransitionCase[] = [
   // Desde "attack" no se encadena otro ataque ni un salto: primero se sale.
   { title: "attack: al acabar, un ataque pedido no se encadena", from: "attack", signals: { attackRequested: true }, to: "idle" },
   { title: "attack: al acabar, un salto pedido no sale desde attack", from: "attack", signals: { jumpRequested: true }, to: "idle" },
+
+  // --- hurt: un bug hostil lo golpea. Desde cualquier estado, y pierde una vida.
+  { title: "idle: lo golpea un bug hostil → hurt, y pierde una vida", from: "idle", signals: { hurtRequested: true }, to: "hurt", effect: "startHurt" },
+  { title: "run: lo golpea un bug hostil → hurt", from: "run", signals: { moving: true, hurtRequested: true }, to: "hurt", effect: "startHurt" },
+  { title: "jump: lo golpea un bug hostil → hurt", from: "jump", signals: { ...RISING, hurtRequested: true }, to: "hurt", effect: "startHurt" },
+  { title: "fall: lo golpea un bug hostil → hurt", from: "fall", signals: { ...FALLING, hurtRequested: true }, to: "hurt", effect: "startHurt" },
+  // El golpe corta el ataque aunque el haz siga encendido.
+  { title: "attack: lo golpea un bug hostil con el haz encendido → hurt", from: "attack", signals: { attackOver: false, hurtRequested: true }, to: "hurt", effect: "startHurt" },
+  // Mientras dura el retroceso sale despedido y no puede hacer nada.
+  { title: "hurt: mientras retrocede, se queda (en el aire)", from: "hurt", signals: { ...RISING, hurtOver: false } },
+  { title: "hurt: mientras retrocede, se queda (en el suelo)", from: "hurt", signals: { hurtOver: false } },
+  { title: "hurt: mientras retrocede ignora dirección, salto y ataque", from: "hurt", signals: { hurtOver: false, moving: true, jumpRequested: true, attackRequested: true } },
+  // No se encadenan dos golpes: el segundo llegaría sin haber salido del primero.
+  { title: "hurt: mientras retrocede, otro golpe no vuelve a empezar", from: "hurt", signals: { hurtOver: false, hurtRequested: true } },
+  { title: "hurt: acaba quieto en el suelo → idle", from: "hurt", signals: {}, to: "idle" },
+  { title: "hurt: acaba pidiendo dirección → run", from: "hurt", signals: { moving: true }, to: "run" },
+  { title: "hurt: acaba cayendo → fall", from: "hurt", signals: FALLING, to: "fall" },
+  // Vuelve a "jump" SIN efecto: sube por el empujón, no por un salto nuevo.
+  { title: "hurt: acaba mientras sube → jump, sin impulso nuevo", from: "hurt", signals: RISING, to: "jump" },
+  // Desde "hurt" no sale un ataque ni un salto: primero se sale.
+  { title: "hurt: al acabar, un ataque pedido no sale desde hurt", from: "hurt", signals: { attackRequested: true }, to: "idle" },
+  { title: "hurt: al acabar, un salto pedido no sale desde hurt", from: "hurt", signals: { jumpRequested: true }, to: "idle" },
 ];
 
 // Cuando se cumplen dos condiciones en el mismo cuadro gana la que va antes en
@@ -96,6 +121,12 @@ const PRIORITIES: readonly TransitionCase[] = [
   { title: "idle: sin suelo y con salto pedido → gana el salto", from: "idle", signals: { ...FALLING, jumpRequested: true }, to: "jump", effect: "startJump" },
   { title: "run: sin suelo y con salto pedido → gana el salto", from: "run", signals: { ...FALLING, moving: true, jumpRequested: true }, to: "jump", effect: "startJump" },
   { title: "jump: atacar justo al aterrizar → gana el ataque", from: "jump", signals: { attackRequested: true }, to: "attack", effect: "startAttack" },
+  // Un golpe recibido gana a todo lo que el jugador pida en ese cuadro.
+  { title: "idle: golpe y ataque a la vez → gana el golpe", from: "idle", signals: { hurtRequested: true, attackRequested: true }, to: "hurt", effect: "startHurt" },
+  { title: "idle: golpe y salto a la vez → gana el golpe", from: "idle", signals: { hurtRequested: true, jumpRequested: true }, to: "hurt", effect: "startHurt" },
+  { title: "run: golpe, ataque y salto a la vez → gana el golpe", from: "run", signals: { moving: true, hurtRequested: true, attackRequested: true, jumpRequested: true }, to: "hurt", effect: "startHurt" },
+  { title: "fall: golpe y salto dentro del margen de borde → gana el golpe", from: "fall", signals: { ...FALLING, hurtRequested: true, jumpRequested: true }, to: "hurt", effect: "startHurt" },
+  { title: "attack: golpe justo al acabar el haz → gana el golpe", from: "attack", signals: { hurtRequested: true }, to: "hurt", effect: "startHurt" },
 ];
 
 /** Lo que importa de una transición: a dónde va y qué efecto trae. */
@@ -141,9 +172,9 @@ test.describe("Héroe — qué puede hacer en cada estado", () => {
       states: ["attack"],
     },
     {
-      title: "atacando es el único estado en el que no se dirige",
+      title: "no se dirige ni atacando ni mientras retrocede por un golpe",
       holds: (rules: HeroStateRules) => !rules.steers,
-      states: ["attack"],
+      states: ["attack", "hurt"],
     },
     {
       title: "soltar el salto solo lo recorta mientras está en jump",

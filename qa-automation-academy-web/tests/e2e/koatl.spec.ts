@@ -2,8 +2,22 @@ import { test, expect, type Locator, type Page } from "@playwright/test";
 // Los tests leen los MISMOS datos de ajuste que el juego (son archivos de solo
 // datos, sin Phaser): si mañana el enfriamiento pasa de 350 a 500 ms, el test
 // sigue comparando contra el valor real y no contra una copia desactualizada.
-import { HERO_TUNING } from "../../src/koatl/cartridges/fundamentos/config";
+import { revealPauseMs } from "../../src/koatl/cartridges/fundamentos/bugs/bugTiming";
+import {
+  BUG_TUNING,
+  HERO_TUNING,
+} from "../../src/koatl/cartridges/fundamentos/config";
 import { TEST_ROOM } from "../../src/koatl/cartridges/fundamentos/rooms/testRoom";
+import type { BugSpawn } from "../../src/koatl/cartridges/fundamentos/rooms/types";
+// Con el contenido pasa lo mismo: las afirmaciones, sus límites de longitud y
+// los textos de la interfaz salen de donde los lee la página (content/ e
+// i18n/). Ningún test lleva escrita una frase que pueda quedarse vieja.
+import { findClaim } from "../../src/koatl/content";
+import { CLAIM_LIMITS, type Claim } from "../../src/koatl/content/claims";
+import { countWords } from "../../src/koatl/content/words";
+import { GAME_HEIGHT, GAME_WIDTH } from "../../src/koatl/engine/config";
+import { keyCapFor } from "../../src/koatl/engine/input";
+import { t, tParams } from "../../src/koatl/i18n";
 
 // Koatl es la capa gamificada de la academia: un hub con estante de cartuchos
 // (/koatl) y un juego por cartucho (/koatl/:id).
@@ -84,7 +98,7 @@ const cardOf = (page: Page, name: string) =>
 // Playwright no ve dentro de un <canvas>: para él es una imagen. Por eso el
 // juego publica su estado en atributos data-* del contenedor del canvas:
 //   data-game              running | paused
-//   data-hero-state        idle | run | jump | fall | attack
+//   data-hero-state        idle | run | jump | fall | attack | hurt
 //   data-hero-state-since  instante del RELOJ DEL JUEGO (ms) en que entró al estado
 //   data-hero-x / -y       posición redondeada (centro y pies), en píxeles lógicos
 //   data-camera-x          desplazamiento de la cámara, en píxeles lógicos
@@ -112,10 +126,24 @@ type HeroSample = {
   cameraX: number;
 };
 type KeyLogEntry = { code: string; prevented: boolean };
+/** Lo que el puente dice de la partida en un instante: héroe y bug iluminado. */
+type PlaySample = {
+  heroState: string;
+  heroSince: number;
+  heroX: number;
+  hp: number;
+  invulnerable: string;
+  bugsRemaining: number;
+  bugState: string;
+  bugSince: number;
+};
 
 declare global {
   interface Window {
     koatlHeroSamples?: HeroSample[];
+    koatlPlaySamples?: PlaySample[];
+    koatlZoneTexts?: string[];
+    koatlZoneOriginals?: { node: Text; data: string }[];
     koatlWrites?: string[];
     koatlKeyLog?: KeyLogEntry[];
     koatlFrames?: number;
@@ -315,6 +343,322 @@ const jumpButtonOf = (page: Page) =>
   page.getByRole("button", { name: "Saltar", exact: true });
 const attackButtonOf = (page: Page) =>
   page.getByRole("button", { name: "Atacar", exact: true });
+
+// ---------------------------------------------------------------------------
+// Bugs con afirmación
+//
+// En la sala patrullan bugs con una afirmación oculta. Al iluminar uno con el
+// haz, su afirmación aparece en la zona de texto (que es DOM, no canvas) y,
+// pasada una pausa de lectura, su veredicto. Para lo que pasa dentro del
+// canvas, el puente de estado dice además:
+//   data-hero-hp            puntos de vida del héroe
+//   data-hero-invulnerable  true | false
+//   data-scales             escamas recogidas en la sala
+//   data-bugs-remaining     bugs que quedan por resolver
+//   data-bug-active         id del último bug iluminado (none si ninguno)
+//   data-bug-state          patrol | reveal | windup | chase | dissolved | defeated
+//   data-bug-state-since    instante del RELOJ DEL JUEGO en que entró a ese estado
+//   data-room-resets        veces que la sala volvió a empezar
+// ---------------------------------------------------------------------------
+
+const textZoneOf = (page: Page) => page.getByTestId("koatl-text-zone");
+const scoreboardOf = (page: Page) => page.getByTestId("koatl-scoreboard");
+
+// Cada bug lleva siempre la misma afirmación (asignación fija, en los datos de
+// la sala): el primero que se encuentra lleva una verdad y el segundo, un mito.
+// Lo fija tests/unit/koatl/roomData.spec.ts; aquí solo se usa.
+const [TRUE_BUG, MYTH_BUG] = TEST_ROOM.bugs;
+const TOTAL_BUGS = TEST_ROOM.bugs.length;
+
+function claimOf(bug: BugSpawn): Claim {
+  const claim = findClaim(bug.claimId);
+  if (!claim) throw new Error(`${bug.id} lleva una afirmación que no existe`);
+  return claim;
+}
+
+/** Texto del marcador, hecho con la misma plantilla que usa la página. */
+const scoreboardText = (hp: number, scales: number) =>
+  tParams("play.scoreboard", { hp, max: HERO_TUNING.maxHp, scales });
+
+// Mientras dura la pausa de lectura, una línea de la zona de texto dice cómo
+// no esperar: iluminar al bug otra vez. Como la pista inicial, nombra el
+// control de atacar: la tecla o el botón del pad, según el dispositivo.
+const PAUSE_HINT = {
+  keyboard: tParams("play.hint.pause.keyboard", { key: keyCapFor("attack") }),
+  touch: tParams("play.hint.pause.touch", { button: t("pad.attack") }),
+};
+
+/**
+ * Lo que dura la pausa de lectura de una afirmación. No es un número fijo:
+ * depende de cuántas palabras tiene el texto que se lee. El test hace la misma
+ * cuenta que el juego, con la misma función y los mismos datos de ajuste.
+ */
+const readingPauseOf = (claim: Claim) =>
+  revealPauseMs(countWords(t(claim.textKey)), BUG_TUNING);
+
+// La pausa de lectura dura varios segundos DE JUEGO. Quien espera a lo que
+// viene después necesita más margen que los 5 s por defecto de expect.
+const AFTER_READING = { timeout: 20_000 };
+
+// Para medir con calma algo que solo dura unos segundos de juego, se detiene el
+// juego. Perder el foco de la ventana lo pausa (y con él su reloj: lo que
+// estuviera a medias sigue a medias al volver). Playwright no puede quitarle el
+// foco a su ventana, así que se reproduce lo que vería la página: el evento.
+async function freezeGame(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event("blur")));
+  await expect(stageOf(page)).toHaveAttribute("data-game", "paused");
+}
+
+async function unfreezeGame(page: Page): Promise<void> {
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(stageOf(page)).toHaveAttribute("data-game", "running");
+}
+
+/** Abre el cartucho y espera a que la sala tenga todos sus bugs patrullando. */
+async function openRoom(page: Page): Promise<void> {
+  await openCartridge(page);
+  await expect(stageOf(page)).toHaveAttribute(
+    "data-bugs-remaining",
+    String(TOTAL_BUGS),
+  );
+}
+
+/** Camina a la derecha hasta pasar de `x` y se detiene. */
+async function walkRightTo(page: Page, x: number): Promise<void> {
+  await page.keyboard.down("ArrowRight");
+  await expect
+    .poll(() => stageNumber(page, "data-hero-x"), { intervals: [20] })
+    .toBeGreaterThanOrEqual(x);
+  await page.keyboard.up("ArrowRight");
+  await expect(stageOf(page)).toHaveAttribute("data-hero-state", "idle");
+}
+
+/**
+ * Ataca hasta que el haz alcance al bug. El bug patrulla, así que no se sabe
+ * en qué cuadro pasará por delante: en vez de calcularlo, el test hace lo que
+ * haría una persona, que es seguir atacando hasta acertar. expect.poll repite
+ * la función (ataque incluido) hasta que el puente dice que ese bug se iluminó.
+ */
+async function lightUp(
+  page: Page,
+  bug: BugSpawn,
+  attackOnce: () => Promise<void> = () => page.keyboard.press("KeyJ"),
+): Promise<void> {
+  await expect
+    .poll(
+      async () => {
+        await attackOnce();
+        return stageOf(page).getAttribute("data-bug-active");
+      },
+      { intervals: [100], timeout: 20_000 },
+    )
+    .toBe(bug.id);
+}
+
+/**
+ * Graba lo que el puente dice de la partida cada vez que cambia algo. Como
+ * recordHero, corre DENTRO de la página: ningún estado se le escapa por durar
+ * poco ("hurt" vive 250 ms).
+ */
+async function recordPlay(page: Page): Promise<() => Promise<PlaySample[]>> {
+  await stageOf(page).evaluate((stage) => {
+    const read = (): PlaySample => ({
+      heroState: stage.dataset.heroState ?? "",
+      heroSince: Number(stage.dataset.heroStateSince),
+      heroX: Number(stage.dataset.heroX),
+      hp: Number(stage.dataset.heroHp),
+      invulnerable: stage.dataset.heroInvulnerable ?? "",
+      bugsRemaining: Number(stage.dataset.bugsRemaining),
+      bugState: stage.dataset.bugState ?? "",
+      bugSince: Number(stage.dataset.bugStateSince),
+    });
+    const samples = [read()];
+    window.koatlPlaySamples = samples;
+    new MutationObserver(() => samples.push(read())).observe(stage, {
+      attributes: true,
+    });
+  });
+  return () => page.evaluate(() => window.koatlPlaySamples ?? []);
+}
+
+/** De todas las muestras, solo las entradas del bug iluminado a un estado nuevo. */
+const bugChanges = (samples: PlaySample[]) =>
+  samples.filter(
+    (sample, index) =>
+      index === 0 || sample.bugSince !== samples[index - 1].bugSince,
+  );
+
+/** De todas las muestras, solo las entradas del héroe a un estado nuevo. */
+const heroChanges = (samples: PlaySample[]) =>
+  samples.filter(
+    (sample, index) =>
+      index === 0 || sample.heroSince !== samples[index - 1].heroSince,
+  );
+
+/** Graba cada texto distinto que va mostrando la zona de texto. */
+async function recordZone(page: Page): Promise<() => Promise<string[]>> {
+  await textZoneOf(page).evaluate((zone) => {
+    const texts = [zone.textContent ?? ""];
+    window.koatlZoneTexts = texts;
+    new MutationObserver(() => texts.push(zone.textContent ?? "")).observe(zone, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  });
+  return () => page.evaluate(() => window.koatlZoneTexts ?? []);
+}
+
+/**
+ * Alarga los textos de la zona hasta su peor caso. Las afirmaciones tienen un
+ * límite de longitud como dato (CLAIM_LIMITS) y una traducción puede salir un
+ * 30 % más larga: el peor caso es el límite más ese 30 %, no el texto de hoy.
+ * Como en "cadenas largas", se alarga con palabras de relleno, para que el
+ * texto pueda partirse entre palabras sin cortar ninguna.
+ *
+ * Cada texto que se alarga se apunta con su valor original, para poder
+ * dejarlo como estaba (restoreZoneTexts) y seguir jugando.
+ */
+async function stretchZoneToWorstCase(page: Page): Promise<void> {
+  const GROWTH = 1.3;
+  await page.evaluate(
+    ({ claimLength, explanationLength, growth }) => {
+      const FILLER = ["uno", "dos", "tres", "cuatro", "cinco", "seis"];
+      const originals = window.koatlZoneOriginals ?? [];
+      window.koatlZoneOriginals = originals;
+      const stretchTo = (text: string, target: number) => {
+        let longer = text;
+        for (let i = 0; longer.length < target; i++) {
+          longer += ` ${FILLER[i % FILLER.length]}`;
+        }
+        return longer;
+      };
+      const stretch = (selector: string, target: (length: number) => number) => {
+        document.querySelectorAll(selector).forEach((element) => {
+          const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT);
+          const textNodes: Text[] = [];
+          while (walker.nextNode()) textNodes.push(walker.currentNode as Text);
+          textNodes
+            .filter((node) => /\p{L}{2,}/u.test(node.data))
+            .forEach((node) => {
+              originals.push({ node, data: node.data });
+              const text = node.data.trim();
+              node.data = stretchTo(text, target(text.length));
+            });
+        });
+      };
+      stretch(".k-text__claim", () => claimLength);
+      stretch(".k-text__explanation", () => explanationLength);
+      // El resto de textos de la franja no tiene límite propio: un 30 % más.
+      // Entre ellos, las pistas (la inicial y la de la pausa de lectura).
+      stretch(
+        ".k-text__score, .k-text__hint, .k-text__label, .k-text__more, .k-play__back",
+        (length) => Math.ceil(length * growth),
+      );
+    },
+    {
+      claimLength: Math.ceil(CLAIM_LIMITS.textMaxLength * GROWTH),
+      explanationLength: Math.ceil(CLAIM_LIMITS.explanationMaxLength * GROWTH),
+      growth: GROWTH,
+    },
+  );
+}
+
+/** Deja como estaban los textos que alargó stretchZoneToWorstCase. */
+async function restoreZoneTexts(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window.koatlZoneOriginals ?? []).forEach(({ node, data }) => {
+      node.data = data;
+    });
+    window.koatlZoneOriginals = [];
+  });
+}
+
+/**
+ * Revisa que la zona de texto se lea entera y no estorbe. Cada comprobación que
+ * falla deja una frase: el informe dice QUÉ se salió, no solo que algo falló.
+ */
+async function zoneProblems(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const TOLERANCE = 0.5;
+    const found: string[] = [];
+    const overlap = (a: DOMRect, b: DOMRect) =>
+      a.left < b.right - TOLERANCE &&
+      b.left < a.right - TOLERANCE &&
+      a.top < b.bottom - TOLERANCE &&
+      b.top < a.bottom - TOLERANCE;
+
+    const zone = document.querySelector<HTMLElement>(
+      '[data-testid="koatl-text-zone"]',
+    )!;
+    const zoneBox = zone.getBoundingClientRect();
+    if (zoneBox.width === 0 || zoneBox.height === 0) {
+      found.push("la zona de texto no se ve");
+    }
+    // overflow: hidden recorta lo que no cabe. Si el contenido mide más que la
+    // caja, hay texto que nadie puede leer.
+    if (zone.scrollHeight > zone.clientHeight + 1) {
+      found.push(
+        `el texto no cabe a lo alto: mide ${zone.scrollHeight} px y la zona ${zone.clientHeight}`,
+      );
+    }
+    if (zone.scrollWidth > zone.clientWidth + 1) {
+      found.push("el texto no cabe a lo ancho");
+    }
+    if (
+      zoneBox.top < -TOLERANCE ||
+      zoneBox.left < -TOLERANCE ||
+      zoneBox.bottom > window.innerHeight + TOLERANCE ||
+      zoneBox.right > window.innerWidth + TOLERANCE
+    ) {
+      found.push("la zona de texto se sale de la ventana");
+    }
+    // El texto nunca va encima del juego: no puede tapar al héroe.
+    if (overlap(zoneBox, document.querySelector("canvas")!.getBoundingClientRect())) {
+      found.push("la zona de texto tapa el canvas");
+    }
+
+    // Cada texto que se ve: entero dentro de la zona, y sin encimarse con el
+    // enlace de volver (en ventanas bajas comparten la franja de arriba) ni
+    // con otro texto.
+    const texts = Array.from(zone.querySelectorAll<HTMLElement>("p, a")).filter(
+      (element) => element.getClientRects().length > 0,
+    );
+    const back = document
+      .querySelector<HTMLElement>(".k-play__back")!
+      .getBoundingClientRect();
+    texts.forEach((text, index) => {
+      const box = text.getBoundingClientRect();
+      const name = `"${text.textContent}"`;
+      if (
+        box.top < zoneBox.top - TOLERANCE ||
+        box.left < zoneBox.left - TOLERANCE ||
+        box.bottom > zoneBox.bottom + TOLERANCE ||
+        box.right > zoneBox.right + TOLERANCE
+      ) {
+        found.push(`${name} se sale de la zona de texto`);
+      }
+      if (overlap(box, back)) {
+        found.push(`${name} se encima con el enlace de volver`);
+      }
+      texts
+        .slice(index + 1)
+        .filter((other) => overlap(box, other.getBoundingClientRect()))
+        .forEach((other) => {
+          found.push(`${name} se encima con "${other.textContent}"`);
+        });
+    });
+
+    const root = document.documentElement;
+    if (
+      root.scrollWidth > root.clientWidth ||
+      root.scrollHeight > root.clientHeight
+    ) {
+      found.push("la página tiene scroll");
+    }
+    return found;
+  });
+}
 
 test.describe("Koatl — hub", () => {
   test("muestra cabecera, introducción y una tarjeta por cartucho", async ({
@@ -1127,6 +1471,13 @@ test.describe("Koatl — movimiento con teclado", () => {
       await away.comeBack(page);
       await expect(stage).toHaveAttribute("data-game", "running");
 
+      // Una tecla mantenida se repite sola: el sistema sigue enviando keydown,
+      // marcados como repetición (event.repeat). No son pulsaciones nuevas y
+      // el juego no las cuenta; si las contara, el héroe echaría a correr
+      // nada más volver. Playwright marca como repetición un segundo down de
+      // una tecla que no se ha soltado.
+      await page.keyboard.down("ArrowRight");
+
       // La tecla sigue "pulsada" (nunca hubo keyup), pero la acción se soltó.
       await expect(stage).toHaveAttribute("data-hero-state", "idle");
 
@@ -1347,9 +1698,9 @@ test.describe("Koatl — movimiento con teclado", () => {
 });
 
 test.describe("Koatl — escala y disposición", () => {
-  // Alto mínimo que la página reserva para el texto pedagógico (cartridge.css).
+  // Alto mínimo de la zona de texto pedagógico en cualquier disposición
+  // (cartridge.css): el que tiene en la franja de arriba y en escritorio ancho.
   const TEXT_ZONE_MIN = 96;
-  const textZoneOf = (page: Page) => page.getByTestId("koatl-text-zone");
 
   /** Escala real del canvas: píxeles de pantalla por cada píxel lógico. */
   const canvasScale = (page: Page) =>
@@ -1367,23 +1718,45 @@ test.describe("Koatl — escala y disposición", () => {
     return { ...box, right: box.x + box.width, bottom: box.y + box.height };
   }
 
+  // Un canvas ajustado a su caja toca el borde de lo que tiene al lado, y las
+  // medidas del navegador llevan decimales: "justo debajo" admite medio píxel.
+  const SUBPIXEL = 0.5;
+
+  /**
+   * Cuánto del ajuste a su caja (FIT) ocupa el canvas: 1 si la llena en al
+   * menos un eje; menos si un tope de escala entera lo deja más pequeño.
+   */
+  async function shareOfFit(page: Page): Promise<number> {
+    const stage = await boxOf(stageOf(page));
+    const fitScale = Math.min(
+      stage.width / GAME_WIDTH,
+      stage.height / GAME_HEIGHT,
+    );
+    return (await canvasScale(page)) / fitScale;
+  }
+
   // Regla de escala. En pixel-art cada píxel lógico debe ocupar un número
   // ENTERO de píxeles físicos de la pantalla, o unos se ven más anchos que
-  // otros. Un píxel físico no es un píxel CSS: en una pantalla de densidad 2
-  // (devicePixelRatio = 2), un factor CSS de 2.5 son 5 píxeles físicos exactos.
+  // otros. Un píxel físico no es un píxel CSS: en una pantalla de densidad 1.25
+  // (devicePixelRatio = 1.25), un factor CSS de 4 son 5 píxeles físicos exactos.
   //
   //   1. Se elige el mayor factor entero, en píxeles físicos, que quepa.
   //   2. Si ese factor desaprovecha demasiada pantalla (queda por debajo del
   //      85 % de lo que daría ajustar el canvas a su caja), se ajusta a la caja.
+  //   3. En una pantalla densa (densidad 2 o más) siempre se ajusta a la caja:
+  //      ahí los píxeles físicos son tan pequeños que la diferencia entre uno
+  //      y otro no se ve, y la pantalla que se pierde sí.
   //
   // La regla en sí es una función pura, y sus casos (todas las ventanas del
-  // proyecto y los bordes del 85 %) están en tests/unit/koatl/scaleChoice.spec.ts.
-  // Aquí quedan tres ventanas: una por cada cosa que solo se puede comprobar
-  // con un navegador de verdad.
+  // proyecto y los bordes de la regla) están en tests/unit/koatl/scaleChoice.spec.ts.
+  // Aquí quedan cuatro ventanas: lo que solo se puede comprobar con un
+  // navegador de verdad.
   //
-  //   1440×900          el tope entero se aplica: el canvas NO llena su caja;
-  //   1440×789          sin tope, el canvas se ajusta a la caja que deja la página;
-  //   393×851 a 2.75    la densidad de la pantalla llega hasta la regla.
+  //   1440×900             el tope entero se aplica: el canvas NO llena su caja;
+  //   1440×789             sin tope, el canvas se ajusta a la caja que deja la página;
+  //   1440×900 a densidad 2  la densidad de la pantalla llega hasta la regla: es
+  //                        la misma ventana del primer caso, y ahora sí la llena;
+  //   393×851 a 2.75       un móvil en vertical: el canvas va de borde a borde.
   //
   // Cada caso es una ventana distinta: tamaño, densidad y si es táctil.
   type ScaleCase = {
@@ -1405,8 +1778,12 @@ test.describe("Koatl — escala y disposición", () => {
     // La caja mide 645 px de alto (789 menos la barra y la zona de texto), y el
     // canvas lógico mide 180: ajustado, cada píxel lógico ocupa 645 / 180.
     { title: "1440×789 (ajustado a la caja)", viewport: { width: 1440, height: 789 }, pixelRatio: 1, touch: false, expected: { physicalScale: 645 / 180, fitsItsBox: true } },
-    // Con densidad 2.75, tres píxeles físicos por píxel lógico son 1.09 en CSS.
-    { title: "móvil vertical 393×851 a densidad 2.75 (entero: 3 píxeles físicos)", viewport: { width: 393, height: 851 }, pixelRatio: 2.75, touch: true, expected: { physicalScale: 3, fitsItsBox: false } },
+    // La ventana del primer caso en una pantalla densa. Cabrían 8 píxeles
+    // físicos exactos (el 95 % del ajuste), pero con densidad 2 o más no se
+    // busca el entero: el canvas llena los 756 px de alto de su caja.
+    { title: "1440×900 a densidad 2 (pantalla densa: ajustado a la caja)", viewport: { width: 1440, height: 900 }, pixelRatio: 2, touch: false, expected: { physicalScale: (756 / 180) * 2, fitsItsBox: true } },
+    // Un móvil en vertical: el canvas ocupa los 393 px de ancho de la pantalla.
+    { title: "móvil vertical 393×851 a densidad 2.75 (pantalla densa: ajustado a la caja)", viewport: { width: 393, height: 851 }, pixelRatio: 2.75, touch: true, expected: { physicalScale: (393 / 320) * 2.75, fitsItsBox: true } },
   ];
 
   for (const scaleCase of SCALE_CASES) {
@@ -1510,14 +1887,25 @@ test.describe("Koatl — escala y disposición", () => {
     await openCartridge(page);
     const canvas = page.locator("canvas");
 
-    // Densidad de píxeles del dispositivo emulado (2.75 en un Pixel 5).
+    // Densidad de píxeles del dispositivo emulado (2.75 en un Pixel 5). Es una
+    // pantalla densa: en las dos orientaciones el canvas se ajusta a la caja
+    // que le deja la página, sin buscar una escala entera.
     const pixelRatio = await page.evaluate(() => window.devicePixelRatio);
-    const physicalScale = async () => (await canvasScale(page)) * pixelRatio;
+    type Size = { width: number; height: number };
+    /** Deja una medida en el informe, junto a las de los tests de escala. */
+    const noteScale = (window: string, measured: { canvas: Size; zone: Size }) =>
+      testInfo.annotations.push({
+        type: "escala",
+        description:
+          `${window} a densidad ${pixelRatio}: ` +
+          `canvas ${Math.round(measured.canvas.width)}×${Math.round(measured.canvas.height)} px CSS, ` +
+          `zona de texto de ${Math.round(measured.zone.height)} px de alto`,
+      });
 
-    // --- Vertical: canvas arriba, zona de texto en medio, pad abajo. Cada
-    // píxel lógico mide 3 píxeles físicos exactos.
+    // --- Vertical: canvas arriba, zona de texto en medio, pad abajo. El canvas
+    // va de borde a borde de la pantalla.
     await page.setViewportSize({ width: 393, height: 851 });
-    await expect.poll(physicalScale).toBeCloseTo(3, 2);
+    await expect.poll(() => shareOfFit(page)).toBeCloseTo(1, 2);
     const portrait = {
       canvas: await boxOf(canvas),
       zone: await boxOf(textZoneOf(page)),
@@ -1525,7 +1913,11 @@ test.describe("Koatl — escala y disposición", () => {
       jump: await boxOf(jumpButtonOf(page)),
       attack: await boxOf(attackButtonOf(page)),
     };
-    expect(portrait.zone.y).toBeGreaterThanOrEqual(portrait.canvas.bottom);
+    expect(portrait.canvas.width).toBeCloseTo(393, 0);
+    noteScale("móvil vertical 393×851", portrait);
+    expect(portrait.zone.y).toBeGreaterThanOrEqual(
+      portrait.canvas.bottom - SUBPIXEL,
+    );
     expect(portrait.zone.height).toBeGreaterThanOrEqual(TEXT_ZONE_MIN);
     for (const control of [portrait.move, portrait.jump, portrait.attack]) {
       expect(control.y).toBeGreaterThanOrEqual(portrait.zone.bottom);
@@ -1537,26 +1929,30 @@ test.describe("Koatl — escala y disposición", () => {
     });
 
     // --- Horizontal: pad a los lados del canvas. En 393 px de alto no cabe
-    // la zona de texto, así que el canvas se queda con toda la altura.
+    // otra fila bajo el canvas, así que la zona de texto sube a la franja de
+    // arriba, junto al enlace de volver. No es una capa sobre el juego: el
+    // canvas empieza donde ella acaba, y por eso nunca tapa al héroe.
     await page.setViewportSize({ width: 851, height: 393 });
-    await expect(textZoneOf(page)).toBeHidden();
-    await expect
-      .poll(async () => {
-        const stage = await boxOf(stageOf(page));
-        const fitted = await boxOf(canvas);
-        // El canvas llena su caja al menos en un eje (Scale.FIT).
-        return (
-          Math.abs(fitted.width - stage.width) < 1 ||
-          Math.abs(fitted.height - stage.height) < 1
-        );
-      })
-      .toBe(true);
+    await expect(textZoneOf(page)).toBeVisible();
+    // La franja deja al escenario una caja de 579×297, y el canvas la llena a
+    // lo alto. Cabrían 4 píxeles físicos exactos por píxel lógico (el 88 % de
+    // ese tamaño), pero en una pantalla densa no se busca el entero: se
+    // perdería una quinta parte del ancho por una diferencia que no se ve.
+    await expect.poll(() => shareOfFit(page)).toBeCloseTo(1, 2);
     const landscape = {
       canvas: await boxOf(canvas),
+      stage: await boxOf(stageOf(page)),
+      zone: await boxOf(textZoneOf(page)),
       move: await boxOf(moveZoneOf(page)),
       jump: await boxOf(jumpButtonOf(page)),
       attack: await boxOf(attackButtonOf(page)),
     };
+    expect(landscape.canvas.height).toBeCloseTo(landscape.stage.height, 0);
+    noteScale("móvil horizontal 851×393", landscape);
+    expect(landscape.zone.height).toBeGreaterThanOrEqual(TEXT_ZONE_MIN);
+    expect(landscape.zone.bottom).toBeLessThanOrEqual(
+      landscape.canvas.y + SUBPIXEL,
+    );
     expect(landscape.move.right).toBeLessThanOrEqual(landscape.canvas.x);
     expect(landscape.jump.x).toBeGreaterThanOrEqual(landscape.canvas.right);
     expect(landscape.attack.x).toBeGreaterThanOrEqual(landscape.canvas.right);
@@ -1565,9 +1961,12 @@ test.describe("Koatl — escala y disposición", () => {
       contentType: "image/png",
     });
 
-    // De vuelta a vertical: la escala se recalcula también al girar.
+    // De vuelta a vertical: la escala se recalcula también al girar, y el
+    // canvas vuelve a medir lo mismo que antes.
     await page.setViewportSize({ width: 393, height: 851 });
-    await expect.poll(physicalScale).toBeCloseTo(3, 2);
+    await expect
+      .poll(async () => (await boxOf(canvas)).width)
+      .toBeCloseTo(portrait.canvas.width, 0);
 
     // En ninguna de las dos orientaciones aparece scroll.
     const overflow = await page.evaluate(() => ({
@@ -1849,4 +2248,589 @@ test.describe("Koatl — pad táctil", () => {
     await expect(jumpButtonOf(page)).not.toBeFocused();
     await expect(stageOf(page)).toBeFocused();
   });
+});
+
+test.describe("Koatl — bugs con afirmación", () => {
+  // Con teclado, y en un solo proyecto: las reglas del juego son las mismas en
+  // cualquier pantalla. El pad táctil tiene su propio caso más abajo.
+  test.skip(({ isMobile }) => isMobile, "Con teclado basta un proyecto");
+  // Aquí se espera tiempo de juego de verdad (la pausa de lectura dura entre 3
+  // y 6 s por bug, según lo larga que sea su afirmación): test.slow() triplica
+  // el plazo de cada test.
+  test.slow();
+
+  const TRUE_CLAIM = claimOf(TRUE_BUG);
+  const MYTH_CLAIM = claimOf(MYTH_BUG);
+  const TRUE_LABEL = t("play.verdict.true");
+  const MYTH_LABEL = t("play.verdict.myth");
+
+  test("al entrar, la zona de texto dice cómo iluminar un bug y muestra el marcador", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const zone = textZoneOf(page);
+
+    // Con teclado, la pista nombra la tecla; la del pad existe pero no se ve.
+    // Cuál se pinta lo decide una media query de CSS, no JavaScript.
+    await expect(
+      zone.getByText(tParams("play.hint.keyboard", { key: keyCapFor("attack") })),
+    ).toBeVisible();
+    await expect(
+      zone.getByText(tParams("play.hint.touch", { button: t("pad.attack") })),
+    ).toBeHidden();
+
+    await expect(scoreboardOf(page)).toHaveText(
+      scoreboardText(HERO_TUNING.maxHp, 0),
+    );
+    // Lo que se revele se anunciará sin quitarle el foco al juego: es una
+    // región viva "educada" (espera a que el lector de pantalla termine).
+    await expect(
+      page.getByRole("region", { name: t("play.textZone.label") }),
+    ).toBeVisible();
+    await expect(zone.locator("[aria-live]")).toHaveAttribute(
+      "aria-live",
+      "polite",
+    );
+  });
+
+  test("iluminar un bug verdadero enseña su afirmación y después «Verdad»: el bug se disuelve y deja una escama", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+    const zone = textZoneOf(page);
+    const zoneTexts = await recordZone(page);
+    const play = await recordPlay(page);
+
+    await walkRightTo(page, TRUE_BUG.patrol.from);
+    await lightUp(page, TRUE_BUG);
+
+    // Primero la afirmación; pasada la pausa de lectura, el veredicto. La
+    // etiqueta lo dice con una palabra: no depende solo del color.
+    await expect(zone.locator("[aria-live]")).toContainText(
+      t(TRUE_CLAIM.textKey),
+    );
+    // Mientras dura la pausa, una línea dice cómo adelantar el veredicto. Con
+    // teclado nombra la tecla; la del pad existe pero no se ve.
+    await expect(zone.getByText(PAUSE_HINT.keyboard)).toBeVisible();
+    await expect(zone.getByText(PAUSE_HINT.touch)).toBeHidden();
+    await expect(stage).toHaveAttribute(
+      "data-bug-state",
+      "dissolved",
+      AFTER_READING,
+    );
+    await expect(zone.getByText(TRUE_LABEL, { exact: true })).toBeVisible();
+    await expect(zone).toContainText(t(TRUE_CLAIM.explanationKey));
+    // Con el veredicto a la vista, esa línea ya no tiene sentido: desaparece.
+    await expect(zone.getByText(PAUSE_HINT.keyboard)).toHaveCount(0);
+    await expect(stage).toHaveAttribute(
+      "data-bugs-remaining",
+      String(TOTAL_BUGS - 1),
+    );
+
+    // El orden, visto desde dentro de la página: la primera vez que la zona
+    // mostró la afirmación, todavía no había veredicto ni explicación.
+    const withClaim = (await zoneTexts()).filter((text) =>
+      text.includes(t(TRUE_CLAIM.textKey)),
+    );
+    expect(withClaim[0]).not.toContain(TRUE_LABEL);
+    expect(withClaim[0]).not.toContain(t(TRUE_CLAIM.explanationKey));
+
+    // Y la pausa de lectura dura lo que le toca a esta afirmación por su
+    // número de palabras, en tiempo de juego. Nadie atacó mientras tanto: se
+    // esperó la pausa entera.
+    const [, revealed, dissolved] = bugChanges(await play());
+    expect([revealed.bugState, dissolved.bugState]).toEqual([
+      "reveal",
+      "dissolved",
+    ]);
+    const read = dissolved.bugSince - revealed.bugSince;
+    expect(read).toBeGreaterThanOrEqual(readingPauseOf(TRUE_CLAIM));
+    // Ni menos ni más: el veredicto llega en el primer cuadro en que la pausa
+    // se cumple. Si tardase lo que una palabra más, la cuenta sería otra.
+    expect(read).toBeLessThan(
+      readingPauseOf(TRUE_CLAIM) + BUG_TUNING.revealMsPerWord,
+    );
+
+    // La escama queda donde estaba el bug: se recoge al pasar por encima.
+    await page.keyboard.down("ArrowRight");
+    await expect(stage).toHaveAttribute("data-scales", "1");
+    await page.keyboard.up("ArrowRight");
+    await expect(scoreboardOf(page)).toHaveText(
+      scoreboardText(HERO_TUNING.maxHp, 1),
+    );
+  });
+
+  test("iluminar un mito enseña «Mito» y el bug se vuelve hostil: anuncia su ataque y persigue", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+    const zone = textZoneOf(page);
+    const play = await recordPlay(page);
+
+    // Se pasa de largo junto al primer bug: sin atacar, no se entera.
+    await walkRightTo(page, MYTH_BUG.patrol.from);
+    await lightUp(page, MYTH_BUG);
+    await expect(zone).toContainText(t(MYTH_CLAIM.textKey));
+
+    // Pasada la pausa de lectura: veredicto, y el bug anuncia su ataque.
+    await expect(stage).toHaveAttribute("data-bug-state", "windup", AFTER_READING);
+    await expect(zone.getByText(MYTH_LABEL, { exact: true })).toBeVisible();
+    await expect(zone).toContainText(t(MYTH_CLAIM.explanationKey));
+    // Después del anuncio, persigue.
+    await expect(stage).toHaveAttribute("data-bug-state", "chase");
+
+    // Los dos plazos, en tiempo de juego y contra los datos de ajuste. La
+    // pausa de lectura es la de esta afirmación, que tiene menos palabras que
+    // la del primer bug y por eso dura menos.
+    const [, revealed, windup, chase] = bugChanges(await play());
+    expect([revealed.bugState, windup.bugState, chase.bugState]).toEqual([
+      "reveal",
+      "windup",
+      "chase",
+    ]);
+    const read = windup.bugSince - revealed.bugSince;
+    expect(read).toBeGreaterThanOrEqual(readingPauseOf(MYTH_CLAIM));
+    // Y no más: cada bug espera lo de SU afirmación, no lo de la más larga.
+    expect(read).toBeLessThan(
+      readingPauseOf(MYTH_CLAIM) + BUG_TUNING.revealMsPerWord,
+    );
+    expect(chase.bugSince - windup.bugSince).toBeGreaterThanOrEqual(
+      BUG_TUNING.windupMs,
+    );
+    // Mientras anunciaba no hizo daño: al empezar a perseguir, la vida estaba entera.
+    expect(chase.hp).toBe(HERO_TUNING.maxHp);
+    // Nadie se ha resuelto todavía: un mito hostil sigue contando. Se mira en
+    // la muestra del cuadro en que empezó a perseguir, y no con un expect que
+    // reintenta: ese acabaría pasando igual cuando el mito deje al héroe sin
+    // vida y la sala, al reiniciarse, vuelva a tener todos sus bugs.
+    expect(chase.bugsRemaining).toBe(TOTAL_BUGS);
+  });
+
+  test("iluminar otra vez a un bug en pausa adelanta su veredicto; un mito anuncia su ataque igual, y ahí el haz no lo derrota", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+    const zone = textZoneOf(page);
+    const play = await recordPlay(page);
+
+    await walkRightTo(page, MYTH_BUG.patrol.from);
+    await lightUp(page, MYTH_BUG);
+
+    // Quien ya leyó la afirmación no tiene por qué esperar: el héroe sigue
+    // atacando, sin parar, hasta derrotar al mito. Por el camino pasa todo lo
+    // que interesa: los primeros golpes no cuentan, uno adelanta el veredicto,
+    // el mito anuncia su ataque (y ahí los golpes tampoco cuentan), persigue y
+    // cae.
+    await expect
+      .poll(
+        async () => {
+          await page.keyboard.press("KeyJ");
+          return stage.getAttribute("data-bug-state");
+        },
+        { intervals: [100], timeout: 20_000 },
+      )
+      .toBe("defeated");
+    await expect(zone.getByText(MYTH_LABEL, { exact: true })).toBeVisible();
+    await expect(zone).toContainText(t(MYTH_CLAIM.explanationKey));
+
+    // Lo que le pasó al bug, sin contar la muestra inicial (ninguno iluminado).
+    const changes = bugChanges(await play()).slice(1);
+    expect(changes.map((sample) => sample.bugState)).toEqual([
+      "reveal",
+      "windup",
+      "chase",
+      "defeated",
+    ]);
+    const [revealed, windup, chase] = changes;
+
+    const read = windup.bugSince - revealed.bugSince;
+    // Los golpes del primer tramo de la pausa se ignoran: nadie se salta la
+    // lectura sin querer por seguir pulsando la tecla con la que iluminó.
+    expect(read).toBeGreaterThanOrEqual(BUG_TUNING.revealLockMs);
+    // Pasado ese tramo, un golpe enseña el veredicto en el acto: llegó antes
+    // de lo que dura la pausa de lectura más corta que puede tener un bug.
+    expect(read).toBeLessThan(BUG_TUNING.revealMinMs);
+    // Adelantar el veredicto no acorta el anuncio del ataque: duró entero, y
+    // con el héroe atacando todo el rato. Si el haz pudiera derrotarlo ahí, el
+    // mito habría caído sin llegar a perseguir.
+    expect(chase.bugSince - windup.bugSince).toBeGreaterThanOrEqual(
+      BUG_TUNING.windupMs,
+    );
+  });
+
+  test("un segundo golpe de haz derrota al mito, que deja su escama", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+
+    await walkRightTo(page, MYTH_BUG.patrol.from);
+    await lightUp(page, MYTH_BUG);
+    await expect(stage).toHaveAttribute("data-bug-state", "chase", AFTER_READING);
+
+    // Como al iluminarlo: se ataca hasta acertar. El mito viene hacia el héroe,
+    // así que entra solo en el haz.
+    await expect
+      .poll(
+        async () => {
+          await page.keyboard.press("KeyJ");
+          return stage.getAttribute("data-bug-state");
+        },
+        { intervals: [100], timeout: 20_000 },
+      )
+      .toBe("defeated");
+    await expect(stage).toHaveAttribute(
+      "data-bugs-remaining",
+      String(TOTAL_BUGS - 1),
+    );
+
+    // Un mito derrotado también es una afirmación resuelta: suelta su escama.
+    await page.keyboard.down("ArrowRight");
+    await expect(stage).toHaveAttribute("data-scales", "1");
+    await page.keyboard.up("ArrowRight");
+  });
+
+  test("tocar a un bug hostil quita una vida, empuja al héroe y lo deja invulnerable un momento", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+    const play = await recordPlay(page);
+
+    await walkRightTo(page, MYTH_BUG.patrol.from);
+    await lightUp(page, MYTH_BUG);
+    // El héroe se queda quieto. El mito llega hasta él y lo golpea dos veces.
+    await expect(stage).toHaveAttribute(
+      "data-hero-hp",
+      String(HERO_TUNING.maxHp - 2),
+      AFTER_READING,
+    );
+    await expect(scoreboardOf(page)).toHaveText(
+      scoreboardText(HERO_TUNING.maxHp - 2, 0),
+    );
+
+    const samples = await play();
+    // En el mismo cuadro del primer golpe: una vida menos, retrocediendo y ya
+    // invulnerable.
+    const firstHit = samples.find((sample) => sample.hp < HERO_TUNING.maxHp);
+    expect(firstHit).toMatchObject({
+      hp: HERO_TUNING.maxHp - 1,
+      heroState: "hurt",
+      invulnerable: "true",
+    });
+
+    // Sin tocar ninguna tecla, el héroe se movió: el golpe lo empujó.
+    const hurts = heroChanges(samples).filter(
+      (sample) => sample.heroState === "hurt",
+    );
+    const afterFirstHurt = samples.filter(
+      (sample) => sample.heroSince > hurts[0].heroSince,
+    );
+    expect(afterFirstHurt[0].heroX).not.toBe(hurts[0].heroX);
+
+    // El bug siguió encima todo el rato, pero el segundo golpe no llegó hasta
+    // que pasó la invulnerabilidad. En tiempo de juego, contra el dato.
+    expect(hurts).toHaveLength(2);
+    expect(hurts[1].heroSince - hurts[0].heroSince).toBeGreaterThan(
+      HERO_TUNING.invulnerableMs,
+    );
+  });
+
+  test("sin vida, el héroe reaparece al inicio y la sala vuelve a empezar", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+    const zone = textZoneOf(page);
+
+    // Antes de caer, se resuelve el primer bug y se recoge su escama: así se
+    // ve que el reinicio deshace las dos cosas.
+    await walkRightTo(page, TRUE_BUG.patrol.from);
+    await lightUp(page, TRUE_BUG);
+    await expect(stage).toHaveAttribute(
+      "data-bug-state",
+      "dissolved",
+      AFTER_READING,
+    );
+    await walkRightTo(page, MYTH_BUG.patrol.from);
+    await expect(stage).toHaveAttribute("data-scales", "1");
+    await expect(stage).toHaveAttribute(
+      "data-bugs-remaining",
+      String(TOTAL_BUGS - 1),
+    );
+
+    // Se ilumina el mito y el héroe se queda quieto hasta quedarse sin vida.
+    const play = await recordPlay(page);
+    await lightUp(page, MYTH_BUG);
+    await expect(stage).toHaveAttribute("data-room-resets", "1", {
+      timeout: 40_000,
+    });
+
+    // Reaparece donde empezó, con la vida llena…
+    await expect(stage).toHaveAttribute("data-hero-state", "idle");
+    await expect(stage).toHaveAttribute(
+      "data-hero-hp",
+      String(HERO_TUNING.maxHp),
+    );
+    expect(await stageNumber(page, "data-hero-x")).toBe(TEST_ROOM.spawn.x);
+    // …y la sala está como al entrar: todos los bugs, ninguna escama.
+    await expect(stage).toHaveAttribute(
+      "data-bugs-remaining",
+      String(TOTAL_BUGS),
+    );
+    await expect(stage).toHaveAttribute("data-scales", "0");
+    await expect(stage).toHaveAttribute("data-bug-active", "none");
+    await expect(scoreboardOf(page)).toHaveText(
+      scoreboardText(HERO_TUNING.maxHp, 0),
+    );
+
+    // La vida bajó de una en una hasta el reinicio.
+    const lives = (await play())
+      .map((sample) => sample.hp)
+      .filter((hp, index, all) => hp !== all[index - 1]);
+    expect(lives).toEqual([
+      HERO_TUNING.maxHp,
+      HERO_TUNING.maxHp - 1,
+      HERO_TUNING.maxHp - 2,
+      HERO_TUNING.maxHp,
+    ]);
+
+    // Lo último que se reveló sigue en la zona de texto: se puede leer con
+    // calma por qué era un mito. Solo lo sustituye la siguiente revelación.
+    await expect(zone).toContainText(t(MYTH_CLAIM.textKey));
+    await expect(zone).toContainText(t(MYTH_CLAIM.explanationKey));
+  });
+
+  test("«Profundizar» abre la lección en otra pestaña y la partida sigue donde estaba", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+
+    await walkRightTo(page, TRUE_BUG.patrol.from);
+    await lightUp(page, TRUE_BUG);
+    await expect(stage).toHaveAttribute(
+      "data-bug-state",
+      "dissolved",
+      AFTER_READING,
+    );
+
+    const link = textZoneOf(page).getByRole("link", {
+      name: new RegExp(t("play.deepen")),
+    });
+    await expect(link).toHaveAttribute("href", TRUE_CLAIM.lessonPath);
+    // Pestaña nueva, y sin darle a esa pestaña una referencia a esta.
+    await expect(link).toHaveAttribute("target", "_blank");
+    await expect(link).toHaveAttribute("rel", "noopener");
+
+    const [lesson] = await Promise.all([
+      page.context().waitForEvent("page"),
+      link.click(),
+    ]);
+    await expect(lesson).toHaveURL(new RegExp(`${TRUE_CLAIM.lessonPath}$`));
+
+    // La partida no se fue a ninguna parte: misma página, un solo canvas…
+    await expect(page).toHaveURL(/\/koatl\/fundamentos$/);
+    await expect(page.locator("canvas")).toHaveCount(1);
+    // …y el foco volvió al escenario. Si se quedara en el enlace, al volver a
+    // esta pestaña Espacio abriría la lección otra vez en lugar de saltar.
+    await expect(
+      page.getByRole("application", { name: t("cartridge.stage") }),
+    ).toBeFocused();
+    const samples = await recordHero(page);
+    await page.keyboard.press("Space");
+    await expect.poll(async () => statesOf(await samples())).toEqual(FULL_JUMP);
+  });
+});
+
+test.describe("Koatl — bugs con afirmación, con el pad táctil", () => {
+  test.skip(({ isMobile }) => !isMobile, "El pad solo existe con puntero grueso");
+  test.slow();
+
+  test("al entrar, la pista nombra el botón del pad y no la tecla", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const zone = textZoneOf(page);
+
+    await expect(
+      zone.getByText(tParams("play.hint.touch", { button: t("pad.attack") })),
+    ).toBeVisible();
+    await expect(
+      zone.getByText(tParams("play.hint.keyboard", { key: keyCapFor("attack") })),
+    ).toBeHidden();
+  });
+
+  test("con el pad: iluminar un bug verdadero enseña «Verdad» y deja su escama", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    const stage = stageOf(page);
+    const zone = textZoneOf(page);
+    const claim = claimOf(TRUE_BUG);
+    const fingers = await createFingers(page);
+    const rightHalf = await pointIn(moveZoneOf(page), 0.8);
+    const attack = await pointIn(attackButtonOf(page));
+
+    // Un dedo mantiene la derecha hasta llegar al bug.
+    await fingers.down(0, rightHalf);
+    await expect
+      .poll(() => stageNumber(page, "data-hero-x"), { intervals: [20] })
+      .toBeGreaterThanOrEqual(TRUE_BUG.patrol.from);
+    await fingers.up(0);
+
+    // Toques en el botón de atacar hasta acertar.
+    await lightUp(page, TRUE_BUG, () => fingers.tap(1, attack));
+    await expect(zone).toContainText(t(claim.textKey));
+    // Durante la pausa de lectura, la línea que dice cómo adelantar el
+    // veredicto nombra el botón del pad, no la tecla.
+    await expect(zone.getByText(PAUSE_HINT.touch)).toBeVisible();
+    await expect(zone.getByText(PAUSE_HINT.keyboard)).toBeHidden();
+    await expect(stage).toHaveAttribute(
+      "data-bug-state",
+      "dissolved",
+      AFTER_READING,
+    );
+    await expect(zone.getByText(t("play.verdict.true"), { exact: true })).toBeVisible();
+    await expect(zone).toContainText(t(claim.explanationKey));
+
+    await fingers.down(0, rightHalf);
+    await expect(stage).toHaveAttribute("data-scales", "1");
+    await fingers.up(0);
+    await expect(scoreboardOf(page)).toHaveText(
+      scoreboardText(HERO_TUNING.maxHp, 1),
+    );
+  });
+});
+
+test.describe("Koatl — zona de texto en cada disposición", () => {
+  // La zona de texto tiene un alto FIJO en cada disposición: si creciera con
+  // el texto, el canvas cambiaría de tamaño cada vez que se revela algo. Así
+  // que ese alto tiene que alcanzar para el peor texto posible, y eso es lo
+  // que se mide aquí, en las tres disposiciones:
+  //
+  //   móvil vertical     entre el canvas y el pad;
+  //   escritorio         bajo el canvas;
+  //   móvil horizontal   en la franja de arriba, junto al enlace de volver.
+  //
+  // Cada caso es una ventana distinta: tamaño, densidad y si es táctil. Se
+  // juega con el teclado en las tres: la disposición no cambia las reglas.
+  type ZoneCase = {
+    title: string;
+    /** Nombre de las capturas que el test deja en el informe. */
+    capture: string;
+    viewport: { width: number; height: number };
+    pixelRatio: number;
+    touch: boolean;
+    /** La línea que debe verse durante la pausa de lectura en ese dispositivo. */
+    pauseHint: string;
+  };
+  const ZONE_CASES: ZoneCase[] = [
+    { title: "móvil vertical 393×851", capture: "393x851", viewport: { width: 393, height: 851 }, pixelRatio: 2.75, touch: true, pauseHint: PAUSE_HINT.touch },
+    { title: "escritorio 1440×900", capture: "1440x900", viewport: { width: 1440, height: 900 }, pixelRatio: 1, touch: false, pauseHint: PAUSE_HINT.keyboard },
+    { title: "móvil horizontal 851×393", capture: "851x393", viewport: { width: 851, height: 393 }, pixelRatio: 2.75, touch: true, pauseHint: PAUSE_HINT.touch },
+  ];
+
+  for (const zoneCase of ZONE_CASES) {
+    test(`la zona de texto se lee entera en ${zoneCase.title}, también con los textos más largos posibles`, async ({
+      browser,
+      baseURL,
+      isMobile,
+    }, testInfo) => {
+      test.skip(isMobile, "Cada caso abre su propia ventana: basta un proyecto");
+      test.slow();
+      const context = await browser.newContext({
+        baseURL,
+        viewport: zoneCase.viewport,
+        deviceScaleFactor: zoneCase.pixelRatio,
+        hasTouch: zoneCase.touch,
+        isMobile: zoneCase.touch,
+      });
+      const page = await context.newPage();
+      await openRoom(page);
+      const stage = stageOf(page);
+      const zone = textZoneOf(page);
+      const capture = async (name: string) =>
+        testInfo.attach(`zona-${name}-${zoneCase.capture}`, {
+          body: await page.screenshot(),
+          contentType: "image/png",
+        });
+
+      /**
+       * Hace una medida con los textos de la zona alargados al peor caso (los
+       * límites más un 30 %) y los deja como estaban, para seguir jugando con
+       * los de verdad.
+       */
+      const withWorstCaseTexts = async <Result>(
+        measure: () => Promise<Result>,
+      ): Promise<Result> => {
+        await stretchZoneToWorstCase(page);
+        const result = await measure();
+        await restoreZoneTexts(page);
+        return result;
+      };
+
+      await capture("pista");
+      expect(await zoneProblems(page), "con la pista inicial").toEqual([]);
+      expect(
+        await withWorstCaseTexts(() => zoneProblems(page)),
+        "con la pista inicial más larga",
+      ).toEqual([]);
+
+      // --- Una verdad. Primero, su pausa de lectura: la afirmación a la vista
+      // y, debajo, la línea que dice cómo adelantar el veredicto.
+      await walkRightTo(page, TRUE_BUG.patrol.from);
+      await lightUp(page, TRUE_BUG);
+      await expect(zone.getByText(zoneCase.pauseHint)).toBeVisible();
+      // La pausa dura unos segundos de juego. Para medirla y capturarla sin
+      // prisa, se detiene el juego: su reloj se para y la pausa con él.
+      await freezeGame(page);
+      await capture("pausa");
+      expect(await zoneProblems(page), "en la pausa de lectura").toEqual([]);
+      expect(
+        await withWorstCaseTexts(async () => {
+          await capture("pausa-peor-caso");
+          return zoneProblems(page);
+        }),
+        "en la pausa de lectura, con los textos más largos",
+      ).toEqual([]);
+      await unfreezeGame(page);
+
+      // --- Pasada la pausa, la verdad con su veredicto.
+      await expect(stage).toHaveAttribute(
+        "data-bug-state",
+        "dissolved",
+        AFTER_READING,
+      );
+      await expect(
+        zone.getByText(t("play.verdict.true"), { exact: true }),
+      ).toBeVisible();
+      await capture("verdad");
+      expect(await zoneProblems(page), "con una verdad").toEqual([]);
+
+      // --- Un mito, con su veredicto.
+      await walkRightTo(page, MYTH_BUG.patrol.from);
+      await lightUp(page, MYTH_BUG);
+      await expect(stage).toHaveAttribute(
+        "data-bug-state",
+        "windup",
+        AFTER_READING,
+      );
+      await expect(
+        zone.getByText(t("play.verdict.myth"), { exact: true }),
+      ).toBeVisible();
+      await capture("mito");
+      expect(await zoneProblems(page), "con un mito").toEqual([]);
+
+      // --- El peor caso: los textos en su límite de longitud, más un 30 %.
+      await stretchZoneToWorstCase(page);
+      await capture("peor-caso");
+      expect(await zoneProblems(page), "con los textos más largos").toEqual([]);
+
+      await context.close();
+    });
+  }
 });

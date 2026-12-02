@@ -16,6 +16,8 @@ function maxDisplaySize(cssScale: number): { width: number; height: number } {
 export type IntegerScaleOptions = {
   /** Fracción mínima de FIT que debe alcanzar la escala entera (ver config.ts). */
   readonly minShareOfFit: number;
+  /** Densidad de pantalla a partir de la cual no se pone tope (ver config.ts). */
+  readonly fitFromPixelRatio: number;
   /**
    * Densidad de píxeles de la pantalla (devicePixelRatio). Es una función
    * porque cambia con el zoom del navegador: se consulta en cada recálculo.
@@ -30,7 +32,8 @@ export type IntegerScaleOptions = {
  * un tope al tamaño en pantalla para que cada píxel lógico mida un número
  * entero de píxeles físicos. FIT sigue al mando (centra, y encoge si hace
  * falta); solo deja de pasarse de ese tamaño. Qué factor toca, o si es mejor
- * no poner tope, lo decide la función pura `chooseScale`.
+ * no poner tope (el entero desperdicia pantalla, o la pantalla es densa), lo
+ * decide la función pura `chooseScale`.
  *
  * Se recalcula con cada RESIZE del Scale Manager, que salta al redimensionar
  * la ventana, al girar el dispositivo y cuando cambia la caja del contenedor.
@@ -39,7 +42,7 @@ export type IntegerScaleOptions = {
  */
 export function attachIntegerScale(
   scale: Phaser.Scale.ScaleManager,
-  { minShareOfFit, pixelRatio }: IntegerScaleOptions,
+  { minShareOfFit, fitFromPixelRatio, pixelRatio }: IntegerScaleOptions,
 ): void {
   let appliedCap = NO_CAP;
 
@@ -49,6 +52,7 @@ export function attachIntegerScale(
       fitScale: Math.min(width / GAME_WIDTH, height / GAME_HEIGHT),
       pixelRatio: pixelRatio(),
       minShareOfFit,
+      fitFromPixelRatio,
     });
     const cap = choice.mode === "integer" ? choice.cssScale : NO_CAP;
     // refresh() vuelve a emitir RESIZE: sin esta guarda sería un bucle.

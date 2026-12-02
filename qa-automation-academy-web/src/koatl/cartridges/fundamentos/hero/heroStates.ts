@@ -5,7 +5,7 @@
 // Cambiar el comportamiento (por ejemplo, permitir atacar solo en el suelo) es
 // editar esta tabla, no buscar condiciones repartidas por el código.
 
-export type HeroState = "idle" | "run" | "jump" | "fall" | "attack";
+export type HeroState = "idle" | "run" | "jump" | "fall" | "attack" | "hurt";
 
 /** Lo que el héroe sabe de sí mismo en un cuadro. La tabla solo mira esto. */
 export type HeroSignals = {
@@ -21,10 +21,14 @@ export type HeroSignals = {
   readonly attackRequested: boolean;
   /** El haz del ataque en curso ya duró lo suyo. */
   readonly attackOver: boolean;
+  /** Un bug hostil lo está tocando y el golpe cuenta (no es invulnerable). */
+  readonly hurtRequested: boolean;
+  /** El retroceso del último golpe ya duró lo suyo. */
+  readonly hurtOver: boolean;
 };
 
 /** Lo que pasa al cruzar una transición, además de cambiar de estado. */
-export type HeroEffect = "startJump" | "startAttack";
+export type HeroEffect = "startJump" | "startAttack" | "startHurt";
 
 export type HeroTransition = {
   readonly to: HeroState;
@@ -32,6 +36,13 @@ export type HeroTransition = {
   readonly effect?: HeroEffect;
 };
 
+// Un bug hostil lo golpea. Va el primero en todas las listas: gana a cualquier
+// cosa que el jugador pida en ese mismo cuadro.
+const hurt: HeroTransition = {
+  to: "hurt",
+  when: (signals) => signals.hurtRequested,
+  effect: "startHurt",
+};
 const attack: HeroTransition = {
   to: "attack",
   when: (signals) => signals.attackRequested,
@@ -60,11 +71,18 @@ const idle: HeroTransition = {
   when: (signals) => signals.grounded && !signals.moving,
 };
 
+/** Una transición que además espera a que algo haya terminado. */
+const once =
+  (isOver: (signals: HeroSignals) => boolean) =>
+  (transition: HeroTransition): HeroTransition => ({
+    ...transition,
+    when: (signals) => isOver(signals) && transition.when(signals),
+  });
+
 /** Mientras dura el haz no se sale de "attack"; al acabar, a donde toque. */
-const onceAttackIsOver = (transition: HeroTransition): HeroTransition => ({
-  ...transition,
-  when: (signals) => signals.attackOver && transition.when(signals),
-});
+const onceAttackIsOver = once((signals) => signals.attackOver);
+/** Mientras dura el retroceso no se sale de "hurt"; al acabar, a donde toque. */
+const onceHurtIsOver = once((signals) => signals.hurtOver);
 
 export type HeroStateRules = {
   /** Se evalúan en orden: gana la primera que se cumple. */
@@ -79,19 +97,19 @@ export type HeroStateRules = {
 
 export const HERO_STATES: Readonly<Record<HeroState, HeroStateRules>> = {
   idle: {
-    transitions: [attack, jump, fall, run],
+    transitions: [hurt, attack, jump, fall, run],
     steers: true,
     cutsJump: false,
     beam: false,
   },
   run: {
-    transitions: [attack, jump, fall, idle],
+    transitions: [hurt, attack, jump, fall, idle],
     steers: true,
     cutsJump: false,
     beam: false,
   },
   jump: {
-    transitions: [attack, fall, run, idle],
+    transitions: [hurt, attack, fall, run, idle],
     steers: true,
     cutsJump: true,
     beam: false,
@@ -99,18 +117,27 @@ export const HERO_STATES: Readonly<Record<HeroState, HeroStateRules>> = {
   // "jump" desde "fall" es el margen de borde (coyote time): justo después de
   // salir de una plataforma todavía se puede saltar.
   fall: {
-    transitions: [attack, jump, run, idle],
+    transitions: [hurt, attack, jump, run, idle],
     steers: true,
     cutsJump: false,
     beam: false,
   },
   // Atacando no se dirige: en el suelo el héroe se planta; en el aire conserva
-  // el impulso que traía.
+  // el impulso que traía. Un golpe recibido corta el ataque.
   attack: {
-    transitions: [rise, fall, run, idle].map(onceAttackIsOver),
+    transitions: [hurt, ...[rise, fall, run, idle].map(onceAttackIsOver)],
     steers: false,
     cutsJump: false,
     beam: true,
+  },
+  // Golpeado: sale despedido y no se dirige, o las direcciones anularían el
+  // retroceso en el cuadro siguiente. No tiene transición a "hurt": un golpe no
+  // se encadena con otro (y además, mientras retrocede es invulnerable).
+  hurt: {
+    transitions: [rise, fall, run, idle].map(onceHurtIsOver),
+    steers: false,
+    cutsJump: false,
+    beam: false,
   },
 };
 

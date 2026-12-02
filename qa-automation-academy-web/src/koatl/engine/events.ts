@@ -18,6 +18,28 @@ export type StatePatch = Readonly<Record<string, StateValue>>;
 export type KoatlEvents = {
   /** Estado observable del juego: para pruebas y accesibilidad. */
   readonly state: StatePatch;
+  /**
+   * Lo que enseña la zona de texto. Primero la afirmación de un bug recién
+   * iluminado (`verdictShown: false`); pasada la pausa de lectura, la misma
+   * afirmación con su veredicto y su explicación (`verdictShown: true`).
+   */
+  readonly revelation: {
+    readonly claimId: string;
+    readonly verdictShown: boolean;
+  };
+  /** La vida del héroe cambió (también al empezar y al reaparecer). */
+  readonly heroHealth: {
+    readonly hp: number;
+    readonly maxHp: number;
+  };
+  /** El héroe recogió escamas. En la fase de progreso lo escuchará save/. */
+  readonly scalesEarned: {
+    readonly amount: number;
+  };
+  /** El héroe se quedó sin vida: reaparece y la sala vuelve a empezar. */
+  readonly roomReset: {
+    readonly roomId: string;
+  };
 };
 
 type Listener<Payload> = (payload: Payload) => void;
