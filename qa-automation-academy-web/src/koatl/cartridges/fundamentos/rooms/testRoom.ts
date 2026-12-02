@@ -4,9 +4,10 @@
 //
 // El suelo es continuo, sin huecos: aquí no se muere por caerse. Las
 // plataformas quedan a una altura (32–36 px) y a una distancia que el salto
-// alcanza con los valores de config.ts (unos 43 px de alto y 55 de largo), y
-// por debajo de ellas el héroe pasa caminando. Si se cambia el salto, hay que
-// volver a recorrerla.
+// alcanza con los valores de config.ts (unos 41 px de alto y 55 de largo), y
+// por debajo de ellas el héroe pasa caminando. Si se cambia el salto, las
+// alturas las vuelve a comprobar tests/unit/koatl/roomData.spec.ts; las
+// distancias en horizontal hay que volver a recorrerlas.
 //
 // Los bugs van en el orden en que se encuentran al avanzar, y cada uno lleva
 // siempre la misma afirmación (asignación fija, aprobada por el instructor).
