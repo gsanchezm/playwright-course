@@ -87,6 +87,22 @@ export type BugTuning = {
    * con su afirmación a la vista, antes de mostrarse el veredicto.
    */
   readonly revealMs: number;
+  /**
+   * Ritmo de lectura: la pausa dura tantos ms por cada palabra de la
+   * afirmación que se está leyendo…
+   */
+  readonly revealMsPerWord: number;
+  /** …pero nunca menos que esto: hasta la frase más corta se queda un momento… */
+  readonly revealMinMs: number;
+  /** …ni más que esto: una frase larga no detiene el juego sin fin. */
+  readonly revealMaxMs: number;
+  /**
+   * Primer tramo de la pausa de lectura, en ms: los golpes de haz al bug
+   * todavía se ignoran. Pasado ese tramo, un golpe adelanta el veredicto.
+   * Tiene que durar más que el haz, o el mismo golpe que revela al bug se
+   * saltaría su pausa.
+   */
+  readonly revealLockMs: number;
   /** Anuncio del ataque, en ms: lo que un mito espera, parpadeando, antes de perseguir. */
   readonly windupMs: number;
   /** Cada cuánto cambia de visible a invisible mientras anuncia, en ms. */
@@ -109,6 +125,10 @@ export const BUG_TUNING: BugTuning = {
   chaseSpeed: 60,
   chaseReach: 1,
   revealMs: 3000,
+  revealMsPerWord: 350,
+  revealMinMs: 3000,
+  revealMaxMs: 6000,
+  revealLockMs: 1000,
   windupMs: 800,
   windupBlinkMs: 100,
   vulnerableDuringWindup: false,

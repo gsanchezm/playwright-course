@@ -36,6 +36,8 @@
   "play.textZone.label": "Afirmación del bug",
   "play.hint.keyboard": "Ilumina un bug con la tecla {key} para leer su afirmación.",
   "play.hint.touch": "Ilumina un bug con el botón {button} para leer su afirmación.",
+  "play.hint.pause.keyboard": "Ilumínalo de nuevo con la tecla {key} para ver el veredicto.",
+  "play.hint.pause.touch": "Ilumínalo de nuevo con el botón {button} para ver el veredicto.",
   "play.scoreboard": "Vida {hp} de {max} · Escamas {scales}",
   "play.verdict.true": "Verdad",
   "play.verdict.myth": "Mito",

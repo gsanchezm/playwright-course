@@ -35,6 +35,22 @@ export function bugTimedSignals({
   };
 }
 
+/** Los datos de ajuste que dicen a qué ritmo se lee. */
+export type ReadingPace = Pick<
+  BugTuning,
+  "revealMsPerWord" | "revealMinMs" | "revealMaxMs"
+>;
+
+/**
+ * Cuánto dura la pausa de lectura de un texto de `wordCount` palabras, en ms:
+ * tantos por palabra, sin bajar del mínimo ni pasar del máximo. Leer una frase
+ * de quince palabras lleva más que leer una de ocho.
+ */
+export function revealPauseMs(wordCount: number, pace: ReadingPace): number {
+  const atReadingPace = wordCount * pace.revealMsPerWord;
+  return Math.min(pace.revealMaxMs, Math.max(pace.revealMinMs, atReadingPace));
+}
+
 const EVEN = 2;
 
 /**

@@ -8,6 +8,7 @@ import {
   blinkVisible,
   bugTimedSignals,
   fadeAlpha,
+  revealPauseMs,
 } from "@/koatl/cartridges/fundamentos/bugs/bugTiming";
 
 // Tiempos y movimiento de un bug (bugs/bugTiming.ts y bugs/bugMotion.ts). Todo
@@ -80,6 +81,49 @@ test.describe("Tiempos del bug — los plazos son datos", () => {
       expect(
         bugTimedSignals({ ...AFTER_ONE_SECOND, tuning: testCase.tuning }),
       ).toEqual(testCase.expected);
+    });
+  }
+});
+
+test.describe("Tiempos del bug — la pausa de lectura depende del texto", () => {
+  // Leer lleva más tiempo cuantas más palabras hay. La pausa dura tantos
+  // milisegundos por palabra, con un mínimo (hasta la frase más corta se queda
+  // un momento a la vista) y un máximo (una frase larga no detiene el juego
+  // sin fin). Los tres valores son datos; aquí, los que aprobó el instructor.
+  const PACE = { revealMsPerWord: 350, revealMinMs: 3000, revealMaxMs: 6000 };
+
+  const CASES = [
+    { title: "un texto sin palabras → el mínimo", words: 0, expected: 3000 },
+    { title: "una palabra → el mínimo", words: 1, expected: 3000 },
+    { title: "8 palabras serían 2800 ms → el mínimo", words: 8, expected: 3000 },
+    { title: "9 palabras → 3150 ms: ya manda la cuenta", words: 9, expected: 3150 },
+    { title: "10 palabras → 3500 ms", words: 10, expected: 3500 },
+    { title: "15 palabras → 5250 ms", words: 15, expected: 5250 },
+    { title: "17 palabras → 5950 ms: todavía por debajo del máximo", words: 17, expected: 5950 },
+    { title: "18 palabras serían 6300 ms → el máximo", words: 18, expected: 6000 },
+    { title: "un texto larguísimo → el máximo", words: 200, expected: 6000 },
+  ];
+
+  for (const testCase of CASES) {
+    test(testCase.title, () => {
+      expect(revealPauseMs(testCase.words, PACE)).toBe(testCase.expected);
+    });
+  }
+
+  // Con otros datos, las mismas palabras dan otra pausa: la función no lleva
+  // ningún número propio.
+  const AS_DATA = [
+    { title: "el ritmo es un dato: a 500 ms por palabra, 10 palabras son 5000 ms", words: 10, pace: { ...PACE, revealMsPerWord: 500 }, expected: 5000 },
+    { title: "el mínimo es un dato: con 1000 ms, 2 palabras se quedan en 1000", words: 2, pace: { ...PACE, revealMinMs: 1000 }, expected: 1000 },
+    { title: "el máximo es un dato: con 8000 ms, 30 palabras se quedan en 8000", words: 30, pace: { ...PACE, revealMaxMs: 8000 }, expected: 8000 },
+    // Cuando la cuenta cae justo en un borde, vale el borde.
+    { title: "la cuenta cae justo en el mínimo", words: 10, pace: { ...PACE, revealMsPerWord: 300 }, expected: 3000 },
+    { title: "la cuenta cae justo en el máximo", words: 20, pace: { ...PACE, revealMsPerWord: 300 }, expected: 6000 },
+  ];
+
+  for (const testCase of AS_DATA) {
+    test(testCase.title, () => {
+      expect(revealPauseMs(testCase.words, testCase.pace)).toBe(testCase.expected);
     });
   }
 });
