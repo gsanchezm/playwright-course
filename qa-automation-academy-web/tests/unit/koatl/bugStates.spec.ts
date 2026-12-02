@@ -14,10 +14,11 @@ import {
 // lo que el bug sabe en un cuadro, y sale la transición que toca.
 //
 //   patrol ──haz──> reveal ──pasa la pausa de lectura──┬─ verdad ─> dissolved
-//                                                      └─ mito ───> windup ──> chase ──haz──> defeated
+//                     (o la adelanta otro golpe de haz) └─ mito ───> windup ──> chase ──haz──> defeated
 //
 //   patrol     patrulla con la afirmación oculta;
-//   reveal     congelado: la afirmación ya se lee, el veredicto todavía no;
+//   reveal     congelado: la afirmación ya se lee, el veredicto todavía no.
+//              Quien ya la leyó puede iluminarlo otra vez para no esperar;
 //   dissolved  era verdad: se disuelve y suelta una escama;
 //   windup     era un mito: anuncia su ataque, quieto y parpadeando;
 //   chase      persigue al héroe y le quita vida si lo toca;
@@ -30,6 +31,7 @@ const NOTHING_HAPPENS: BugSignals = {
   beamHit: false,
   revealBusy: false,
   myth: false,
+  revealLockOver: false,
   revealOver: false,
   windupOver: false,
   windupVulnerable: false,
@@ -53,23 +55,39 @@ const TRANSITIONS: readonly TransitionCase[] = [
   // Una revelación a la vez: mientras otro bug está en su pausa de lectura, el
   // haz no revela a este. Si no, la zona de texto cambiaría a media lectura.
   { title: "patrol: lo toca el haz mientras otro bug está en pausa de lectura → no se revela", from: "patrol", signals: { beamHit: true, revealBusy: true } },
-  { title: "patrol: los plazos no significan nada mientras patrulla", from: "patrol", signals: { revealOver: true, windupOver: true } },
+  { title: "patrol: los plazos no significan nada mientras patrulla", from: "patrol", signals: { revealLockOver: true, revealOver: true, windupOver: true } },
 
-  // --- reveal: la pausa de lectura. Mientras dura, el bug no reacciona a nada.
+  // --- reveal: la pausa de lectura. Acaba sola, cuando pasa su tiempo.
   { title: "reveal: durante la pausa de lectura, se queda", from: "reveal", signals: {} },
-  { title: "reveal: los golpes de haz durante la pausa se ignoran (verdad)", from: "reveal", signals: { beamHit: true } },
-  { title: "reveal: los golpes de haz durante la pausa se ignoran (mito)", from: "reveal", signals: { beamHit: true, myth: true } },
   // Para el bug que está en pausa, "hay una pausa en curso" es la suya.
-  { title: "reveal: su propia pausa no lo bloquea", from: "reveal", signals: { revealBusy: true, revealOver: true }, to: "dissolved", effects: ["showVerdict", "dropScale"] },
-  { title: "reveal: pasa la pausa y era verdad → dissolved, con veredicto y escama", from: "reveal", signals: { revealOver: true }, to: "dissolved", effects: ["showVerdict", "dropScale"] },
-  { title: "reveal: pasa la pausa y era un mito → windup, con veredicto y sin escama", from: "reveal", signals: { revealOver: true, myth: true }, to: "windup", effects: ["showVerdict"] },
+  { title: "reveal: su propia pausa no lo bloquea", from: "reveal", signals: { revealBusy: true, revealLockOver: true, revealOver: true }, to: "dissolved", effects: ["showVerdict", "dropScale"] },
+  { title: "reveal: pasa la pausa y era verdad → dissolved, con veredicto y escama", from: "reveal", signals: { revealLockOver: true, revealOver: true }, to: "dissolved", effects: ["showVerdict", "dropScale"] },
+  { title: "reveal: pasa la pausa y era un mito → windup, con veredicto y sin escama", from: "reveal", signals: { revealLockOver: true, revealOver: true, myth: true }, to: "windup", effects: ["showVerdict"] },
+
+  // --- reveal: adelantar el veredicto. En el primer tramo de la pausa los
+  // golpes de haz se ignoran: el haz que reveló al bug sigue encendido unos
+  // cuadros, y quien ilumina a golpes de tecla no debe saltarse la lectura sin
+  // querer. Pasado ese tramo, un golpe enseña el veredicto en el acto.
+  { title: "reveal: en el primer tramo de la pausa, un golpe de haz se ignora (verdad)", from: "reveal", signals: { beamHit: true } },
+  { title: "reveal: en el primer tramo de la pausa, un golpe de haz se ignora (mito)", from: "reveal", signals: { beamHit: true, myth: true } },
+  { title: "reveal: pasado ese tramo, si nadie lo golpea sigue en pausa", from: "reveal", signals: { revealLockOver: true } },
+  { title: "reveal: pasado ese tramo, un golpe adelanta el veredicto: era verdad → dissolved, con veredicto y escama", from: "reveal", signals: { beamHit: true, revealLockOver: true }, to: "dissolved", effects: ["showVerdict", "dropScale"] },
+  // Adelantar el veredicto de un mito no lo derrota: lo lleva a anunciar su ataque.
+  { title: "reveal: pasado ese tramo, un golpe adelanta el veredicto: era un mito → windup, con veredicto y sin escama", from: "reveal", signals: { beamHit: true, revealLockOver: true, myth: true }, to: "windup", effects: ["showVerdict"] },
+  { title: "reveal: su propia pausa tampoco le impide adelantar el veredicto", from: "reveal", signals: { revealBusy: true, beamHit: true, revealLockOver: true }, to: "dissolved", effects: ["showVerdict", "dropScale"] },
 
   // --- windup: anuncia el ataque. Por dato de ajuste, aquí es invulnerable.
   { title: "windup: mientras anuncia, se queda", from: "windup", signals: { myth: true } },
+  // Es también lo que pasa justo después de adelantar el veredicto de un mito:
+  // el haz que lo adelantó sigue encendido unos cuadros, ya con el mito
+  // anunciando su ataque, y no lo derrota.
   { title: "windup: invulnerable mientras anuncia: el haz no lo derrota", from: "windup", signals: { myth: true, beamHit: true } },
   { title: "windup: acaba el anuncio → chase", from: "windup", signals: { myth: true, windupOver: true }, to: "chase", effects: [] },
   // El dato de ajuste invertido: si se decide que el anuncio es una ventana
-  // para rematarlo, basta cambiar el dato; la tabla ya sabe qué hacer.
+  // para rematarlo, basta cambiar el dato; la tabla ya sabe qué hacer. Antes de
+  // invertirlo conviene saber una cosa: el haz que adelanta el veredicto de un
+  // mito sigue encendido en el cuadro siguiente, así que lo derrotaría ahí
+  // mismo. Adelantar y derrotar serían un solo golpe.
   { title: "windup: con el dato invertido, el haz lo derrota mientras anuncia", from: "windup", signals: { myth: true, beamHit: true, windupVulnerable: true }, to: "defeated", effects: ["dropScale"] },
   { title: "windup: con el dato invertido pero sin haz, sigue anunciando", from: "windup", signals: { myth: true, windupVulnerable: true } },
 
@@ -79,8 +97,8 @@ const TRANSITIONS: readonly TransitionCase[] = [
   { title: "chase: se le puede derrotar aunque otro bug esté en pausa de lectura", from: "chase", signals: { myth: true, beamHit: true, revealBusy: true }, to: "defeated", effects: ["dropScale"] },
 
   // --- dissolved y defeated: finales. Nada los saca de ahí (solo reiniciar la sala).
-  { title: "dissolved: es un estado final", from: "dissolved", signals: { beamHit: true, revealOver: true, windupOver: true } },
-  { title: "defeated: es un estado final", from: "defeated", signals: { myth: true, beamHit: true, revealOver: true, windupOver: true } },
+  { title: "dissolved: es un estado final", from: "dissolved", signals: { beamHit: true, revealLockOver: true, revealOver: true, windupOver: true } },
+  { title: "defeated: es un estado final", from: "defeated", signals: { myth: true, beamHit: true, revealLockOver: true, revealOver: true, windupOver: true } },
 ];
 
 // Cuando se cumplen dos condiciones en el mismo cuadro gana la que va antes en

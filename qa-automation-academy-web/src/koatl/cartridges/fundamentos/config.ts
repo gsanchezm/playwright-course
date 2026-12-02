@@ -84,12 +84,8 @@ export type BugTuning = {
   readonly chaseReach: number;
   /**
    * Pausa de lectura, en ms de reloj de juego: lo que el bug queda congelado,
-   * con su afirmación a la vista, antes de mostrarse el veredicto.
-   */
-  readonly revealMs: number;
-  /**
-   * Ritmo de lectura: la pausa dura tantos ms por cada palabra de la
-   * afirmación que se está leyendo…
+   * con su afirmación a la vista, antes de mostrarse el veredicto. No es fija:
+   * dura tantos ms por cada palabra de la afirmación que se está leyendo…
    */
   readonly revealMsPerWord: number;
   /** …pero nunca menos que esto: hasta la frase más corta se queda un momento… */
@@ -110,7 +106,9 @@ export type BugTuning = {
   /**
    * Si un golpe de haz derrota al mito mientras anuncia su ataque. En false, el
    * anuncio es invulnerable y solo cae persiguiendo. Es un dato para poder
-   * invertirlo después de jugarlo.
+   * invertirlo después de jugarlo. Antes de invertirlo: el haz que adelanta el
+   * veredicto de un mito sigue encendido un momento, así que con true ese
+   * mismo golpe lo derrotaría nada más empezar el anuncio.
    */
   readonly vulnerableDuringWindup: boolean;
   /** Cuánto tarda en desvanecerse un bug ya resuelto, en ms. */
@@ -124,7 +122,6 @@ export const BUG_TUNING: BugTuning = {
   patrolSpeed: 30,
   chaseSpeed: 60,
   chaseReach: 1,
-  revealMs: 3000,
   revealMsPerWord: 350,
   revealMinMs: 3000,
   revealMaxMs: 6000,

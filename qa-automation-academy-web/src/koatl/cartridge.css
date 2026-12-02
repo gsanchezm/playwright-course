@@ -251,9 +251,13 @@
 }
 
 /*
- * La pista inicial nombra el control con el que se ataca: la tecla o el botón
- * del pad. Las dos frases están en el DOM y esta media query elige una, igual
- * que elige si se pinta el pad: sin detección por JavaScript.
+ * Las pistas (la inicial y la de la pausa de lectura) nombran el control con
+ * el que se ataca: la tecla o el botón del pad. Las dos frases están en el DOM
+ * y esta media query elige una, igual que elige si se pinta el pad: sin
+ * detección por JavaScript.
+ *
+ * La pista de la pausa va bajo la afirmación, en el sitio que después ocupa el
+ * veredicto, y es más corta que la explicación más larga: cabe en el mismo alto.
  */
 .k-text__hint-touch {
   display: none;

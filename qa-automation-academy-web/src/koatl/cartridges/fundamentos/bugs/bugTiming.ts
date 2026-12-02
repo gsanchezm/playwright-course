@@ -3,38 +3,6 @@
 import type { BugTuning } from "../config";
 import type { BugSignals } from "./bugStates";
 
-/** Los datos de ajuste que son plazos. */
-export type BugTimeWindows = Pick<BugTuning, "revealMs" | "windupMs">;
-
-/** Las señales del bug que dependen del tiempo. */
-export type BugTimedSignals = Pick<BugSignals, "revealOver" | "windupOver">;
-
-export type BugTimedSignalsInput = {
-  /** El instante actual del reloj del juego, en ms. */
-  readonly now: number;
-  /** Cuándo entró el bug a su estado actual. */
-  readonly stateSince: number;
-  readonly tuning: BugTimeWindows;
-};
-
-/**
- * Qué plazos se han cumplido desde que el bug entró a su estado. Cada plazo
- * incluye su borde: a los 3000 ms exactos de una pausa de 3000 ms, se acabó.
- * La tabla de estados decide cuál de los dos le importa a cada estado.
- */
-export function bugTimedSignals({
-  now,
-  stateSince,
-  tuning,
-}: BugTimedSignalsInput): BugTimedSignals {
-  const inState = now - stateSince;
-
-  return {
-    revealOver: inState >= tuning.revealMs,
-    windupOver: inState >= tuning.windupMs,
-  };
-}
-
 /** Los datos de ajuste que dicen a qué ritmo se lee. */
 export type ReadingPace = Pick<
   BugTuning,
@@ -49,6 +17,69 @@ export type ReadingPace = Pick<
 export function revealPauseMs(wordCount: number, pace: ReadingPace): number {
   const atReadingPace = wordCount * pace.revealMsPerWord;
   return Math.min(pace.revealMaxMs, Math.max(pace.revealMinMs, atReadingPace));
+}
+
+/** Los plazos de UN bug, en ms de reloj de juego. */
+export type BugTimeWindows = {
+  /** Su pausa de lectura: depende de cuántas palabras tiene su afirmación. */
+  readonly revealMs: number;
+  /** Primer tramo de esa pausa, en el que los golpes de haz se ignoran. */
+  readonly revealLockMs: number;
+  /** Lo que dura el anuncio de su ataque, si resulta ser un mito. */
+  readonly windupMs: number;
+};
+
+/** Los datos de ajuste de los que salen los plazos de un bug. */
+export type BugTimeTuning = ReadingPace &
+  Pick<BugTuning, "revealLockMs" | "windupMs">;
+
+/**
+ * Los plazos del bug que lleva una afirmación de `wordCount` palabras. De un
+ * bug a otro solo cambia la pausa de lectura; los demás son los del ajuste.
+ */
+export function bugTimeWindows(
+  wordCount: number,
+  tuning: BugTimeTuning,
+): BugTimeWindows {
+  return {
+    revealMs: revealPauseMs(wordCount, tuning),
+    revealLockMs: tuning.revealLockMs,
+    windupMs: tuning.windupMs,
+  };
+}
+
+/** Las señales del bug que dependen del tiempo. */
+export type BugTimedSignals = Pick<
+  BugSignals,
+  "revealOver" | "revealLockOver" | "windupOver"
+>;
+
+export type BugTimedSignalsInput = {
+  /** El instante actual del reloj del juego, en ms. */
+  readonly now: number;
+  /** Cuándo entró el bug a su estado actual. */
+  readonly stateSince: number;
+  /** Los plazos de ese bug. */
+  readonly windows: BugTimeWindows;
+};
+
+/**
+ * Qué plazos se han cumplido desde que el bug entró a su estado. Cada plazo
+ * incluye su borde: a los 3000 ms exactos de una pausa de 3000 ms, se acabó.
+ * La tabla de estados decide cuál le importa a cada estado.
+ */
+export function bugTimedSignals({
+  now,
+  stateSince,
+  windows,
+}: BugTimedSignalsInput): BugTimedSignals {
+  const inState = now - stateSince;
+
+  return {
+    revealOver: inState >= windows.revealMs,
+    revealLockOver: inState >= windows.revealLockMs,
+    windupOver: inState >= windows.windupMs,
+  };
 }
 
 const EVEN = 2;

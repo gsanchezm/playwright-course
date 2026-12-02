@@ -2,7 +2,7 @@
 // sabe nada de cuerpos físicos, colores concretos o tiempos concretos.
 //
 //   patrol ──haz──> reveal ──pasa la pausa de lectura──┬─ verdad ─> dissolved
-//                                                      └─ mito ───> windup ──> chase ──haz──> defeated
+//                     (o la adelanta otro golpe de haz) └─ mito ───> windup ──> chase ──haz──> defeated
 //
 // Cada estado tiene su lista de transiciones posibles, en orden de prioridad, y
 // lo que el bug hace mientras está en él. Cambiar el comportamiento es editar
@@ -24,6 +24,11 @@ export type BugSignals = {
   readonly revealBusy: boolean;
   /** Su afirmación es un mito. */
   readonly myth: boolean;
+  /**
+   * Ya pasó el primer tramo de la pausa de lectura, en el que los golpes de
+   * haz se ignoran: desde ahora, un golpe adelanta el veredicto.
+   */
+  readonly revealLockOver: boolean;
   /** La pausa de lectura ya duró lo suyo. */
   readonly revealOver: boolean;
   /** El anuncio del ataque ya duró lo suyo. */
@@ -67,14 +72,22 @@ const reveal: BugTransition = {
   when: (signals) => signals.beamHit && !signals.revealBusy,
   effects: ["showClaim"],
 };
+// El veredicto llega cuando acaba la pausa de lectura, o antes si quien juega
+// ilumina al bug otra vez: ya leyó, no tiene por qué esperar. Los golpes del
+// primer tramo de la pausa no cuentan (revealLockOver): el haz que reveló al
+// bug sigue encendido unos cuadros, y nadie debe saltarse la lectura sin querer.
+const verdictDue = (signals: BugSignals): boolean =>
+  signals.revealOver || (signals.beamHit && signals.revealLockOver);
 const dissolve: BugTransition = {
   to: "dissolved",
-  when: (signals) => signals.revealOver && !signals.myth,
+  when: (signals) => verdictDue(signals) && !signals.myth,
   effects: ["showVerdict", "dropScale"],
 };
+// Adelantar el veredicto de un mito no lo derrota: lo lleva al anuncio de su
+// ataque, igual que si se hubiera esperado.
 const turnHostile: BugTransition = {
   to: "windup",
-  when: (signals) => signals.revealOver && signals.myth,
+  when: (signals) => verdictDue(signals) && signals.myth,
   effects: ["showVerdict"],
 };
 const chase: BugTransition = {
@@ -87,7 +100,9 @@ const fall: BugTransition = {
   when: (signals) => signals.beamHit,
   effects: ["dropScale"],
 };
-// Mientras anuncia su ataque solo cae si el dato de ajuste lo permite.
+// Mientras anuncia su ataque solo cae si el dato de ajuste lo permite. Ojo al
+// invertirlo: el haz que adelanta el veredicto de un mito sigue encendido en el
+// cuadro siguiente, así que lo derrotaría ahí mismo, de un solo golpe.
 const fallWhileAnnouncing: BugTransition = {
   ...fall,
   when: (signals) => signals.windupVulnerable && fall.when(signals),
@@ -103,7 +118,8 @@ export const BUG_STATES: Readonly<Record<BugState, BugStateRules>> = {
     resolved: false,
   },
   // La pausa de lectura: congelado y con el color de siempre (el veredicto
-  // todavía no se sabe). No tiene transición con el haz: los golpes se ignoran.
+  // todavía no se sabe). Sale de ella cuando toca el veredicto: al acabar la
+  // pausa, o antes si lo iluminan otra vez pasado el primer tramo.
   reveal: {
     transitions: [dissolve, turnHostile],
     motion: "still",

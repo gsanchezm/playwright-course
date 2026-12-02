@@ -6,7 +6,8 @@
 //   - el marcador provisional (vida y escamas), hasta que llegue el HUD;
 //   - la afirmación del último bug iluminado y, pasada la pausa de lectura, su
 //     veredicto con una explicación de una línea. Se queda ahí hasta la
-//     siguiente revelación;
+//     siguiente revelación. Mientras dura la pausa, una línea dice cómo
+//     adelantar el veredicto;
 //   - con el veredicto, un enlace a la lección donde se profundiza.
 //
 // No sabe qué es un bug: escucha eventos del bus (engine/events.ts) y pinta lo
@@ -53,20 +54,37 @@ function shownOf(revelation: KoatlEvents["revelation"] | undefined): Shown | und
   return { claim, verdictShown: revelation.verdictShown };
 }
 
+/** Una pista tiene dos frases: una para quien juega con teclado y otra para el pad. */
+type HintKeys = {
+  readonly keyboard: MessageKey;
+  readonly touch: MessageKey;
+};
+
+// Las pistas de la zona de texto, por momento:
+//   start  al entrar, antes de iluminar a nadie: cómo se revela una afirmación;
+//   pause  durante la pausa de lectura: iluminar al bug otra vez adelanta el
+//          veredicto, para quien ya leyó y no quiere esperar.
+const HINTS = {
+  start: { keyboard: "play.hint.keyboard", touch: "play.hint.touch" },
+  pause: { keyboard: "play.hint.pause.keyboard", touch: "play.hint.pause.touch" },
+} as const satisfies Record<string, HintKeys>;
+
 /**
- * Pista inicial. Nombra el control con el que se ataca, que no es el mismo con
+ * Una pista. Nombra el control con el que se ataca, que no es el mismo con
  * teclado que con pad táctil: se renderizan las dos frases y una media query
  * de cartridge.css deja ver una, igual que decide si se pinta el pad. La tecla
  * sale de la tabla de teclas y el nombre del botón, del propio botón.
  */
-function Hint() {
+function Hint({ moment }: { readonly moment: keyof typeof HINTS }) {
+  const keys = HINTS[moment];
+
   return (
     <p className="k-text__hint">
       <span className="k-text__hint-keys">
-        {tParams("play.hint.keyboard", { key: keyCapFor("attack") })}
+        {tParams(keys.keyboard, { key: keyCapFor("attack") })}
       </span>
       <span className="k-text__hint-touch">
-        {tParams("play.hint.touch", { button: t("pad.attack") })}
+        {tParams(keys.touch, { button: t("pad.attack") })}
       </span>
     </p>
   );
@@ -85,18 +103,27 @@ function ScoreLine({ health, scales }: Scoreboard) {
   );
 }
 
+function VerdictLine({ claim }: { readonly claim: Claim }) {
+  return (
+    <p className="k-text__verdict" data-verdict={claim.verdict}>
+      <strong className="k-text__label">
+        {t(VERDICT_LABELS[claim.verdict])}
+      </strong>{" "}
+      <span className="k-text__explanation">{t(claim.explanationKey)}</span>
+    </p>
+  );
+}
+
+/**
+ * La afirmación y, debajo, lo que toque: mientras dura la pausa de lectura, la
+ * pista de cómo adelantar el veredicto; después, el veredicto. Ocupan el mismo
+ * sitio, y la pista es siempre más corta que la explicación: no pide más alto.
+ */
 function Revelation({ claim, verdictShown }: Shown) {
   return (
     <>
       <p className="k-text__claim">{t(claim.textKey)}</p>
-      {verdictShown && (
-        <p className="k-text__verdict" data-verdict={claim.verdict}>
-          <strong className="k-text__label">
-            {t(VERDICT_LABELS[claim.verdict])}
-          </strong>{" "}
-          <span className="k-text__explanation">{t(claim.explanationKey)}</span>
-        </p>
-      )}
+      {verdictShown ? <VerdictLine claim={claim} /> : <Hint moment="pause" />}
     </>
   );
 }
@@ -162,7 +189,7 @@ export function TextZone({ events, onLessonOpened }: TextZoneProps) {
         el enlace quedan fuera: anunciarlos en cada cambio sería ruido.
       */}
       <div className="k-text__live" aria-live="polite">
-        {shown ? <Revelation {...shown} /> : <Hint />}
+        {shown ? <Revelation {...shown} /> : <Hint moment="start" />}
       </div>
       {shown?.verdictShown && (
         <LessonLink claim={shown.claim} onOpened={onLessonOpened} />

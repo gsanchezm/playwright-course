@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import type { Verdict } from "@/koatl/content/claims";
+import type { ClaimFacts } from "@/koatl/content/claims";
 import { arcadeBodyOf } from "@/koatl/engine/arcade";
 import { boxesOverlap, type Box } from "@/koatl/engine/boxes";
 import { OPAQUE, ORIGIN } from "@/koatl/engine/config";
@@ -16,7 +16,12 @@ import {
   type BugState,
   type BugTransition,
 } from "./bugStates";
-import { blinkVisible, bugTimedSignals, fadeAlpha } from "./bugTiming";
+import {
+  blinkVisible,
+  bugTimedSignals,
+  bugTimeWindows,
+  fadeAlpha,
+} from "./bugTiming";
 
 /** Lo que el bug necesita saber del resto de la sala en un cuadro. */
 export type BugFrame = {
@@ -30,8 +35,11 @@ export type BugFrame = {
 
 export type BugOptions = {
   readonly spawn: BugSpawn;
-  /** Lo que resulta ser su afirmación. El bug no conoce el texto, solo esto. */
-  readonly verdict: Verdict;
+  /**
+   * Lo que el bug sabe de su afirmación: qué resulta ser y cuántas palabras
+   * tiene. No conoce el texto.
+   */
+  readonly claim: ClaimFacts;
   readonly tuning: BugTuning;
   /** Un color por aspecto: con el veredicto oculto, verdad y mito. */
   readonly colors: Readonly<Record<BugLook, number>>;
@@ -71,8 +79,12 @@ const NO_EFFECTS: readonly BugEffect[] = [];
  */
 export function createBug(
   scene: Phaser.Scene,
-  { spawn, verdict, tuning, colors }: BugOptions,
+  { spawn, claim, tuning, colors }: BugOptions,
 ): Bug {
+  // Sus plazos. La pausa de lectura es la de SU afirmación: cuantas más
+  // palabras, más tiempo queda a la vista antes del veredicto.
+  const windows = bugTimeWindows(claim.wordCount, tuning);
+
   const sprite = scene.add
     .rectangle(spawn.spawn.x, spawn.spawn.y, tuning.width, tuning.height, colors.hidden)
     .setOrigin(ORIGIN.center, ORIGIN.end);
@@ -95,9 +107,9 @@ export function createBug(
   const readSignals = (frame: BugFrame, now: number): BugSignals => ({
     beamHit: frame.beam !== undefined && boxesOverlap(frame.beam, box()),
     revealBusy: frame.revealBusy,
-    myth: verdict === "myth",
+    myth: claim.verdict === "myth",
     windupVulnerable: tuning.vulnerableDuringWindup,
-    ...bugTimedSignals({ now, stateSince, tuning }),
+    ...bugTimedSignals({ now, stateSince, windows }),
   });
 
   // Cruza una transición: cambia de estado y devuelve sus efectos. Un bug ya

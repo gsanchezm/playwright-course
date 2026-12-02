@@ -1,5 +1,5 @@
 import type Phaser from "phaser";
-import type { Verdict } from "@/koatl/content/claims";
+import type { ClaimFacts } from "@/koatl/content/claims";
 import { boxesOverlap } from "@/koatl/engine/boxes";
 import type {
   EventSink,
@@ -33,8 +33,11 @@ export type RoomPlayDeps = {
     readonly scale: ScaleTuning;
   };
   readonly colors: RoomColors;
-  /** El veredicto de una afirmación. La sala no conoce los textos, solo esto. */
-  readonly verdictOf: (claimId: string) => Verdict;
+  /**
+   * Lo que el juego sabe de una afirmación: su veredicto y cuántas palabras
+   * tiene. La sala no conoce los textos, solo esto.
+   */
+  readonly claimFacts: (claimId: string) => ClaimFacts;
   readonly events: EventSink<KoatlEvents>;
 };
 
@@ -62,7 +65,7 @@ const NO_BUG = "none";
  */
 export function createRoomPlay(
   scene: Phaser.Scene,
-  { room, tuning, colors, verdictOf, events }: RoomPlayDeps,
+  { room, tuning, colors, claimFacts, events }: RoomPlayDeps,
 ): RoomPlay {
   const solids = buildRoom(scene, room, colors.solid);
 
@@ -76,7 +79,7 @@ export function createRoomPlay(
   const bugs: readonly Bug[] = room.bugs.map((spawn) =>
     createBug(scene, {
       spawn,
-      verdict: verdictOf(spawn.claimId),
+      claim: claimFacts(spawn.claimId),
       tuning: tuning.bug,
       colors: {
         hidden: colors.bugHidden,
